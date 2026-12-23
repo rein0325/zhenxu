@@ -93,7 +93,7 @@ const logic = new SpawnLogic((s, l) => {
 let feintHit = false;
 
 const look = new THREE.Vector3(), v = new THREE.Vector3(), eye = new THREE.Vector3(0, CFG.eyeHeight, 0); // eye：手機目前的位置；只有 AR 模式會移動
-const ar = makeAR({ renderer, onEnd: () => location.reload() }); // 按返回離開 AR 就回到開始畫面；進度已經存在手機裡
+const ar = makeAR({ renderer, scene, hemi, sun, shadows: [boss.shadow, avatar.shadow], onEnd: () => location.reload() }); // 按返回離開 AR 就回到開始畫面；進度已經存在手機裡
 const aimGround = () => { if (ar.hit) return ar.hit; camera.getWorldDirection(look); if (look.y > -0.03) return null; const k = eye.y / -look.y; return { x: eye.x + look.x * k, z: eye.z + look.z * k }; };
 const aimHeight = () => { camera.getWorldDirection(look); const d = Math.hypot(logic.dir.x * logic.pedestal.dist - eye.x, logic.dir.z * logic.pedestal.dist - eye.z); return eye.y + d * look.y / Math.max(0.05, Math.hypot(look.x, look.z)); };
 const WHY = { near: '太近了，請退後到 5 公尺以上，或對準遠一點', far: '太遠了，請靠近一點，或把手機朝下一點', high: '太高了，請對準台座頂部' };
@@ -102,6 +102,14 @@ $('place').onclick = () => {
   if (logic.state === 'placeBase') { const g = aimGround(); r = g ? logic.placeBase(g) : { reason: 'far' }; if (r.ok && g.y !== undefined) ar.setFloor(g.y); }
   else r = logic.placeTop(aimHeight());
   if (!r.ok) { hint = WHY[r.reason] || ''; hintT = 2.5; }
+};
+// 沒有雕像也能玩：始皇從面前 8 公尺的地上出現。8 公尺時戰場有完整大小
+const FLAT = 8;
+$('flat').onclick = () => {
+  if (ar.canHit && !ar.hit) { hint = '還沒偵測到地面，手機朝前下方慢慢左右移動'; hintT = 2.5; return; }
+  const floor = ar.hit?.y; camera.getWorldDirection(look); const k = FLAT / Math.max(0.05, Math.hypot(look.x, look.z));
+  if (!logic.placeBase({ x: look.x * k, z: look.z * k }).ok) return;
+  if (floor !== undefined) ar.setFloor(floor); logic.placeTop(0);
 };
 $('summon').onclick = () => logic.summon();
 $('redo').onclick = () => logic.reset();
@@ -238,7 +246,7 @@ function step(dt) {
   hintT -= dt; const lost = fighting ? !fighting.over && !n.ahead : !placing && s !== 'ready' && !seen; // 戰鬥中只看左右，Boss 跳到畫面上方不算
   $('msg').textContent = walking ? '偵測到走動，已暫停。請停下來，看看周圍' : hintT > 0 && hint ? hint : say ? say : lost ? '它在另一邊，轉過去看' : MSG[s];
   $('arrow').hidden = !lost; if (lost) { const R = n.side > 0; $('arrow').textContent = R ? '▶' : '◀'; $('arrow').style.left = R ? 'auto' : '14px'; $('arrow').style.right = R ? '14px' : 'auto'; }
-  $('cross').hidden = $('place').hidden = $('regear').hidden = !placing; $('summon').hidden = !logic.canSummon;
+  $('cross').hidden = $('place').hidden = $('regear').hidden = !placing; $('flat').hidden = s !== 'placeBase'; $('summon').hidden = !logic.canSummon;
   if (!$('log').hidden) $('log').textContent = `台座 ${logic.pedestal ? `${logic.pedestal.dist.toFixed(1)}m 高 ${logic.pedestal.top.toFixed(1)}m` : '-'}\nBoss 距離 ${logic.dist.toFixed(1)}m\n等玩家看 ${logic.waited.toFixed(1)}s\n陀螺儀 ${gyro ? '有' : '無'}\n側身 ${motion.samples ? `${motion.score.toFixed(2)}　最大 ${motion.peak.toFixed(2)}（到 1 算閃避）\n　側移 ${motion.v.toFixed(2)}m/s　步數 ${motion.count}\n　觸發 ${dodges.join(' ') || '-'}` : '無感測器，用滑動'}${fighting ? '' : `\n${times.join('\n')}`}`;
   if (lootAt && (lootAt.t -= dt) <= 0) { showLoot(lootAt.loot); lootAt = null; }
   if (loseT > 0 && (loseT -= dt) <= 0) { $('lose').hidden = false; document.body.classList.add('result'); }
