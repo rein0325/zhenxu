@@ -1,0 +1,67 @@
+<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><title>動作檢查：分身</title>
+<style>body{margin:0;background:#59636b;color:#fff;font:15px "Microsoft JhengHei",system-ui,sans-serif}canvas{display:block}p{margin:8px}</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script></head>
+<body><p id="info">?sheet 每個動作一排；?gear 每件裝備一格；?look 站姿四面；?check 計算穿模</p><canvas id="s"></canvas>
+<script type="module">
+import * as THREE from 'three';
+import { makeAvatar, avatarPose, idlePose } from '../src/model/avatar.js';
+import { ITEMS, SLOTS, computeStats } from '../src/logic/gear.js';
+import { BCFG } from '../src/logic/battleLogic.js';
+import { hits } from './hits.js';
+const scene = new THREE.Scene(), av = makeAvatar(scene, 1); av.root.visible = true; av.root.rotation.order = 'YXZ'; scene.background = new THREE.Color(0x59636b);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x56504a, 2)); const sun = new THREE.DirectionalLight(0xfff2dd, 2.2); sun.position.set(3, 6, 4); scene.add(sun);
+// 與 main.js、battleView.js 相同的追趕速度
+function step(dt, t, [target, twist], wind, grounded, quick = dt) {
+  const k = 1 - Math.exp(-12 * quick);
+  for (const [n, g] of Object.entries(av.j)) { const v = target[n] ?? 0; [g].flat().forEach((o, i) => { o.rotation.x += ((Array.isArray(v) ? v[i] : v) - o.rotation.x) * k; }); }
+  av.j.chest.rotation.y += (twist - av.j.chest.rotation.y) * (1 - Math.exp(-20 * quick)); av.animate(dt, t, wind, grounded);
+}
+const S = () => computeStats(av.loadout), CASES = { 站立: ['idle', 1.6], 跑步: ['run', 1.6], 攻擊: ['attack', 0], 翻滾: ['roll', BCFG.roll.time], 受傷: ['hurt', 0.5], 倒下: ['down', 1] };
+function* play(name, dt = 1 / 60) {
+  const s = S(), [state, len] = CASES[name]; for (const o of Object.values(av.j).flat()) o.rotation.set(0, 0, 0); av.root.rotation.x = 0; let t = 0, gait = 0;
+  for (let i = 0; i < 60; i++) step(dt, t, avatarPose({ state: 'idle' }, s, t, 0), 0.1, true);
+  const seq = state === 'attack' ? s.combo.map((c, i) => [i, s.time]) : [[0, len]];
+  for (const [combo, l] of seq) for (let u = 0; u < l; u += dt) {
+    t += dt; const a = { state: state === 'run' ? 'idle' : state, moving: state === 'run', pace: state === 'run' ? s.speed : 0, t: u, combo }; gait += a.pace * dt * 5.2;
+    av.root.rotation.x = state === 'roll' ? u / l * Math.PI * 2 : state === 'down' ? -Math.PI / 2 * Math.min(1, u * 4) : 0;
+    step(dt, t, avatarPose(a, s, t, gait), state === 'roll' ? 1 : state === 'run' ? s.speed / 2.6 : state === 'attack' ? 0.5 : 0.1, state !== 'roll' && state !== 'down', state === 'attack' ? dt * 2.5 : dt); yield [t, seq.length * l, name + (state === 'attack' ? combo + 1 : '')];
+  }
+}
+const W = 300, H = 380, r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setPixelRatio(1); r.setSize(W, H);
+const cam = new THREE.PerspectiveCamera(30, W / H, 0.05, 50), c = document.getElementById('s'), g = c.getContext('2d');
+const shot = (x, y, yaw, label, dist = 2.6, h = 0.52) => { cam.position.set(Math.sin(yaw) * dist, h + 0.12, Math.cos(yaw) * dist); cam.lookAt(0, h, 0); r.render(scene, cam); g.drawImage(r.domElement, x * W, y * H); g.fillStyle = '#fff'; g.font = '18px sans-serif'; g.fillText(label, x * W + 8, y * H + 22); };
+const size = (w, h) => { c.width = W * w; c.height = H * h; };
+function sheet(names, yaw, count) { size(count, names.length); names.forEach((n, y) => { let x = 0; for (const [t, len, label] of play(n)) if (x < count && t >= (x + 0.5) * len / count) shot(x++, y, yaw, `${label} ${t.toFixed(2)}s`); }); }
+const still = () => { for (const _ of play('站立')); };
+function gear() { const all = Object.entries(ITEMS).flatMap(([s, l]) => Object.keys(l).map(id => [s, id])); size(7, 3); all.forEach(([s, id], i) => { av.equip({ [s]: id }); still(); shot(i % 7, i / 7 | 0, 0.45, ITEMS[s][id].name); }); av.equip(); }
+function look() { size(6, 1); still(); [0, 0.7, 1.57, 2.5, 3.6].forEach((y, i) => shot(i, 0, y, '')); shot(5, 0, 0.4, '', 0.75, 0.86); }
+
+// ---- 穿模計算：依塊與骨頭挑三角形 ----
+const cache = new Map(); // 每一幀每塊只算一次頂點位置
+function group(sel) {
+  const out = [];
+  for (const [name, test] of sel) {
+    const m = av.blocks[name]?.[0]; if (!m?.visible) continue; const geo = m.geometry, ix = geo.index.array, B = geo.attributes.skinIndex, Q = geo.attributes.skinWeight, L = m.skeleton.bones.map(b => b.name);
+    const main = i => { let k = 0; for (let n = 1; n < 4; n++) if (Q.getComponent(i, n) > Q.getComponent(i, k)) k = n; return L[B.getComponent(i, k)]; };
+    const pick = geo.userData[test] ??= (() => { const re = new RegExp(`^(${test})$`), l = []; for (let i = 0; i < ix.length; i += 3) if (re.test(main(ix[i]))) l.push(ix[i], ix[i + 1], ix[i + 2]); return l; })();
+    if (!cache.has(name)) { const p = new Float32Array(geo.attributes.position.count * 3), v = new THREE.Vector3(); for (let i = 0; i < p.length; i += 3) m.getVertexPosition(i / 3, v).toArray(p, i); cache.set(name, p); }
+    const p = cache.get(name); for (const i of pick) out.push(p[i * 3], p[i * 3 + 1], p[i * 3 + 2]);
+  }
+  return new Float32Array(out);
+}
+const LEGS = [['base', 'leg.|knee.'], ['feet_cloud', 'knee.|foot.']], SKIRT = [['body_robe', 'hem..']], HANDS = [['base', 'hand0'], ['palm', 'hand1'], ['fist', 'hand1']], TRUNK = [['body_robe', 'chest|body|hem..']], SLEEVE = [['body_robe', 'elbow.']];
+const PAIRS = { 腿穿下襬: [LEGS, SKIRT], 手碰身體: [HANDS, TRUNK], 袖碰身體: [SLEEVE, TRUNK], 劍碰身體: [[['weapon_sword', 'weapon0']], [...TRUNK, ...LEGS]], 劍碰頭: [[['weapon_sword', 'weapon0']], [['base', 'head|tail.']]], 圍巾碰身體: [[['base', 'scarf.[12]']], TRUNK], 手碰頭: [HANDS, [['base', 'head']]] };
+function measure() {
+  cache.clear(); scene.updateMatrixWorld(true); const out = {}; for (const [k, [a, b]] of Object.entries(PAIRS)) { const n = hits(group(a), group(b)); if (n) out[k] = n; }
+  if (av.root.rotation.x === 0) { let low = 0; const f = group([['weapon_sword', 'weapon0'], ['feet_cloud', 'foot.']]); const v = new THREE.Vector3(); for (let i = 0; i < f.length; i += 3) { v.set(f[i], f[i + 1], f[i + 2]).applyMatrix4(av.blocks.base[0].matrixWorld); low = Math.min(low, v.y); } if (low < -0.01) out['低於地面（千分之身高）'] = Math.round(-low * 1000); }
+  return out;
+}
+function check(names, every) { const out = {}; for (const n of names) { const worst = {}; let i = 0; for (const [t] of play(n)) if (i++ % every === 0) for (const [k, v] of Object.entries(measure())) if (!(worst[k]?.[0] >= v)) worst[k] = [v, +t.toFixed(2)]; out[n] = worst; } return out; }
+window.av = av; window.THREE = THREE; await av.ready;
+const q = new URLSearchParams(location.search), pick = v => v ? v.split(',').map(i => Object.keys(CASES)[i]) : Object.keys(CASES);
+if (q.has('wear')) av.equip(Object.fromEntries(q.get('wear').split(',').map(x => x.split(':'))));
+if (q.has('sheet')) sheet(pick(q.get('sheet')), +(q.get('yaw') ?? 0.6), +(q.get('count') ?? 8));
+if (q.has('gear')) gear(); if (q.has('look')) look();
+document.getElementById('info').textContent = q.has('check') ? 'RESULT ' + JSON.stringify(check(pick(q.get('check')), +(q.get('every') ?? 4))) : `${av.triangles} 面`;
+window.ok = true;
+</script></body></html>
