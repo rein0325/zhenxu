@@ -18,7 +18,9 @@ export function makeOcclusion(scene) {
     }`;
   function patch(m) {
     if (done.has(m)) return; done.add(m);
-    m.onBeforeCompile = shader => { Object.assign(shader.uniforms, U); shader.fragmentShader = HEAD + shader.fragmentShader.replace('void main() {', `void main() {${BODY}`); };
+    const own = m.onBeforeCompile, key = m.customProgramCacheKey(); // 始皇的材質本來就有自己的改寫，接在後面
+    m.customProgramCacheKey = () => `${key}-occ`;
+    m.onBeforeCompile = (shader, r) => { own.call(m, shader, r); Object.assign(shader.uniforms, U); shader.fragmentShader = HEAD + shader.fragmentShader.replace('void main() {', `void main() {${BODY}`); };
     m.needsUpdate = true;
   }
   return {

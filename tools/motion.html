@@ -1,0 +1,68 @@
+<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><title>動作檢查：始皇</title>
+<style>body{margin:0;background:#59636b;color:#fff;font:15px "Microsoft JhengHei",system-ui,sans-serif}canvas{display:block}p{margin:8px}</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script></head>
+<body><p id="info">把每個招式從頭播到尾，截圖並計算零件互相穿過的三角形數。網址加 ?sheet 出圖、?check 計算</p><canvas id="s"></canvas>
+<script type="module">
+import * as THREE from 'three';
+import { makeQinBoss } from '../src/model/qinBoss.js';
+import { bossPose } from '../src/view/bossPose.js';
+import { MOVES } from '../src/logic/battleLogic.js';
+const scene = new THREE.Scene(), boss = makeQinBoss(scene, 1); boss.root.visible = true; scene.background = new THREE.Color(0x59636b);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x56504a, 2)); const sun = new THREE.DirectionalLight(0xfff2dd, 2.2); sun.position.set(3, 6, 4); scene.add(sun);
+// 與 main.js、battleView.js 相同的追趕速度
+function step(dt, t, [target, twist], power) {
+  const k = 1 - Math.exp(-12 * dt);
+  for (const [n, g] of Object.entries(boss.j)) { const v = target[n] ?? 0; [g].flat().forEach((o, i) => { o.rotation.x += ((Array.isArray(v) ? v[i] : v) - o.rotation.x) * k; }); }
+  boss.j.chest.rotation.y += (twist - boss.j.chest.rotation.y) * (1 - Math.exp(-20 * dt)); boss.animate(dt, t, power);
+}
+const st = (state, x = {}) => ({ boss: { state, t: 0, ...x } }), cast = m => [[MOVES[m].warn + 0.7, st('cast', { move: m })], [0.6, st('recover')], [0.5, st('idle')]], crisis = (kind, hit) => [[0.8, { ...st('crisis'), crisis: { atk: { kind, age: 0, warn: 0.8 } } }], [0.3, { ...st('crisis'), hit }], [0.5, st('crisis', { moving: true })]];
+export const CASES = { 走路: [[2.6, st('idle', { moving: true })]], ...Object.fromEntries(Object.keys(MOVES).map(m => [MOVES[m].name, cast(m)])), 怒吼: [[1.2, st('phase')], [0.5, st('idle')]], 被束縛: [[1, st('bound')], [0.4, st('idle')]], 受創: [[1.4, st('stagger')], [0.6, st('idle')]], 倒下: [[1.6, st('dead')]], 危機直劈: crisis('any', 'any'), 危機左掃: crisis('left', 'left'), 危機右掃: crisis('right', 'right') };
+function* play(name, dt = 1 / 30) {
+  for (const o of [boss.j.chest, ...Object.values(boss.j).flat()]) { o.rotation.x = 0; o.rotation.y = 0; }
+  let t = 0; for (let i = 0; i < 40; i++) step(dt, t, bossPose(st('idle'), 0), 0);
+  for (const [len, L] of CASES[name]) for (let u = 0; u < len; u += dt) { t += dt; L.boss.t = u; if (L.crisis) L.crisis.atk.age = u; step(dt, t, bossPose(L, t, L.hit ? 0 : 9, L.hit), L.boss.state === 'phase' ? 1 : 0.4); yield t; }
+}
+// ---- 穿模計算：兩組三角形互相穿過的數量 ----
+const NAMES = ['body', 'chest', 'head', 'arm0', 'elbow0', 'hand0', 'leg0', 'knee0', 'foot0', 'arm1', 'elbow1', 'hand1', 'leg1', 'knee1', 'foot1', 'pad0', 'pad1', 'halo', 'beadF', 'beadB', 'wheel'], P = 3;
+let skin, bones;
+function group(names) {
+  const out = [], v = new THREE.Vector3();
+  for (const n of names) if (n === 'low' || n === 'cape') { const c = boss.cloth[n], ix = c.geometry.index.array; for (const i of ix) out.push(c.out[i * 3], c.out[i * 3 + 1], c.out[i * 3 + 2]); }
+  const want = new Set(names.map(n => NAMES.indexOf(n))), g = skin.geometry, ix = g.index.array, B = g.attributes.skinIndex, pos = g.attributes.position; skin.skeleton.update();
+  for (let i = 0; i < ix.length; i += 3) if (want.has(B.getX(ix[i]))) for (let k = 0; k < 3; k++) { v.fromBufferAttribute(pos, ix[i + k]).applyMatrix4(bones[B.getX(ix[i])]); out.push(v.x, v.y, v.z); }
+  return new Float32Array(out);
+}
+const cross = (T, a, b, U, o) => { // 線段 T[a]→T[b] 是否穿過三角形 U[o..]
+  const px = T[a], py = T[a + 1], pz = T[a + 2], dx = T[b] - px, dy = T[b + 1] - py, dz = T[b + 2] - pz, x0 = U[o], y0 = U[o + 1], z0 = U[o + 2], ax = U[o + 3] - x0, ay = U[o + 4] - y0, az = U[o + 5] - z0, bx = U[o + 6] - x0, by = U[o + 7] - y0, bz = U[o + 8] - z0;
+  const hx = dy * bz - dz * by, hy = dz * bx - dx * bz, hz = dx * by - dy * bx, det = ax * hx + ay * hy + az * hz; if (Math.abs(det) < 1e-14) return false;
+  const f = 1 / det, sx = px - x0, sy = py - y0, sz = pz - z0, u = f * (sx * hx + sy * hy + sz * hz); if (u < 0 || u > 1) return false;
+  const qx = sy * az - sz * ay, qy = sz * ax - sx * az, qz = sx * ay - sy * ax, v = f * (dx * qx + dy * qy + dz * qz); if (v < 0 || u + v > 1) return false;
+  const t = f * (bx * qx + by * qy + bz * qz); return t >= 0 && t <= 1;
+};
+const bounds = T => { const b = [9, 9, 9, -9, -9, -9]; for (let i = 0; i < T.length; i++) { const k = i % 3; if (T[i] < b[k]) b[k] = T[i]; if (T[i] > b[k + 3]) b[k + 3] = T[i]; } return b; };
+const near = (T, b) => { const out = []; for (let o = 0; o < T.length; o += 9) { let ok = true; for (let k = 0; k < 3 && ok; k++) ok = Math.min(T[o + k], T[o + 3 + k], T[o + 6 + k]) <= b[k + 3] && Math.max(T[o + k], T[o + 3 + k], T[o + 6 + k]) >= b[k]; if (ok) for (let i = 0; i < 9; i++) out.push(T[o + i]); } return new Float32Array(out); };
+function hits(A, B) {
+  B = near(B, bounds(A)); A = near(A, bounds(B)); if (!A.length || !B.length) return 0; // 離太遠的先不算
+  const S = 0.03, grid = new Map(), cells = (T, o, fn) => { const lo = [0, 1, 2].map(k => Math.floor(Math.min(T[o + k], T[o + 3 + k], T[o + 6 + k]) / S)), hi = [0, 1, 2].map(k => Math.floor(Math.max(T[o + k], T[o + 3 + k], T[o + 6 + k]) / S)); for (let x = lo[0]; x <= hi[0]; x++) for (let y = lo[1]; y <= hi[1]; y++) for (let z = lo[2]; z <= hi[2]; z++) if (fn((x + 99) * 1e6 + (y + 99) * 1e3 + z + 99)) return; };
+  for (let o = 0; o < B.length; o += 9) cells(B, o, k => { (grid.get(k) ?? grid.set(k, []).get(k)).push(o); });
+  let n = 0;
+  for (let o = 0; o < A.length; o += 9) { let hit = false; cells(A, o, k => { for (const q of grid.get(k) ?? []) if (cross(A, o, o + 3, B, q) || cross(A, o + 3, o + 6, B, q) || cross(A, o + 6, o, B, q) || cross(B, q, q + 3, A, o) || cross(B, q + 3, q + 6, A, o) || cross(B, q + 6, q, A, o)) return hit = true; }); n += hit; }
+  return n;
+}
+const PAIRS = { 腿穿下襬: [['leg0', 'leg1', 'knee0', 'knee1'], ['low']], 手碰身體: [['elbow0', 'hand0', 'elbow1', 'hand1'], ['chest', 'body', 'low']], 手碰披風: [['elbow0', 'hand0', 'elbow1', 'hand1'], ['cape']], 手碰頭: [['elbow0', 'hand0', 'elbow1', 'hand1', 'arm0', 'arm1'], ['head', 'beadF', 'beadB']], 肩甲碰頭: [['pad0', 'pad1'], ['head', 'beadF', 'beadB']],
+  劍輪碰身上: [['wheel'], ['pad0', 'pad1', 'elbow0', 'elbow1', 'hand0', 'hand1', 'head', 'beadB']], 劍輪碰披風: [['wheel'], ['cape']], 披風碰下襬: [['cape'], ['low']], 身體穿披風: [['chest', 'body'], ['cape']], 腿穿披風: [['leg0', 'leg1', 'knee0', 'knee1'], ['cape']], 兩手相碰: [['elbow0', 'hand0'], ['elbow1', 'hand1']], 劍碰肩甲: [['hand0'], ['pad0', 'pad1']] };
+function measure() { scene.updateMatrixWorld(true); bones = skin.skeleton.bones.map((b, i) => b.matrixWorld.clone().multiply(skin.skeleton.boneInverses[i])); const r = {}; for (const [k, [a, b]] of Object.entries(PAIRS)) { const n = hits(group(a), group(b)); if (n) r[k] = n; }
+  const g = group(['hand0']); let low = 0; for (let i = 1; i < g.length; i += 3) if (g[i] < low) low = g[i]; if (low < -0.003) r['劍插進地面（千分之身高）'] = Math.round(-low * 1000); return r; }
+// 每個招式的最嚴重值與發生時間
+window.check = async (names = Object.keys(CASES), every = 3) => { await boss.ready; const out = {}; for (const n of names) { const worst = {}; let i = 0; for (const t of play(n)) if (i++ % every === 0) for (const [k, v] of Object.entries(measure())) if (!(worst[k]?.[0] >= v)) worst[k] = [v, +t.toFixed(2)]; out[n] = worst; window.done = out; await new Promise(r => setTimeout(r)); } return out; };
+// 一個招式排成一列：每隔 gap 秒一張
+const W = 300, H = 380, r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setPixelRatio(1); r.setSize(W, H);
+const cam = new THREE.PerspectiveCamera(30, W / H, 0.05, 50);
+window.sheet = async (rows, yaw = 0.75, count = 9) => { await boss.ready; const c = document.getElementById('s'), g = c.getContext('2d'); c.width = W * count; c.height = H * rows.length; g.font = '20px sans-serif'; g.fillStyle = '#fff';
+  rows.forEach((n, y) => { const len = CASES[n].reduce((s, [l]) => s + l, 0); let x = 0; for (const t of play(n)) { if (x < count && t >= (x + 0.5) * len / count) { cam.position.set(Math.sin(yaw) * 3, 0.75, Math.cos(yaw) * 3); cam.lookAt(0, 0.6, 0); r.render(scene, cam); g.drawImage(r.domElement, x * W, y * H); g.fillText(`${n} ${t.toFixed(1)}s`, x * W + 8, y * H + 24); x++; } } }); return [c.width, c.height]; };
+window.boss = boss; await boss.ready; scene.traverse(o => { if (o.isSkinnedMesh && !skin) skin = o; }); window.ok = true;
+// 網址可以直接指定：?sheet=0,1,2&yaw=0.75&count=7 出圖；?check=0,1,2&every=3 計算
+const q = new URLSearchParams(location.search), pick = v => v ? v.split(',').map(i => Object.keys(CASES)[i]) : undefined;
+if (q.has('sheet')) await sheet(pick(q.get('sheet')) ?? Object.keys(CASES), +(q.get('yaw') ?? 0.75), +(q.get('count') ?? 7));
+if (q.has('check')) document.getElementById('info').textContent = 'RESULT ' + JSON.stringify(await check(pick(q.get('check')), +(q.get('every') ?? 3)));
+</script></body></html>

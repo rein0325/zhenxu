@@ -24,6 +24,10 @@ function resize() { renderer.setSize(innerWidth, innerHeight, false); camera.asp
 addEventListener('resize', resize); resize();
 
 const boss = makeQinBoss(scene, 3.4);
+// 模型載完才能開始，不然網路慢時會打到隱形的始皇；失敗時按鈕變成重試
+const startText = $('goCam').textContent; $('goCam').disabled = $('goSim').disabled = true; $('goCam').textContent = '始皇甦醒中…';
+boss.ready.then(() => { $('goCam').disabled = $('goSim').disabled = false; $('goCam').textContent = startText; },
+  () => { $('goCam').disabled = false; $('goCam').textContent = '載入失敗，點這裡重試'; $('goCam').onclick = () => location.reload(); });
 const avatar = makeAvatar(scene, 1.5);
 
 const ring = (r0, r1, c) => { const m = new THREE.Mesh(new THREE.RingGeometry(r0, r1, 48), new THREE.MeshBasicMaterial({ color: c, transparent: true, side: THREE.DoubleSide, depthWrite: false })); m.rotation.x = -Math.PI / 2; m.visible = false; scene.add(m); return m; };
@@ -191,7 +195,7 @@ function bossPose(s, p, t) {
   if (s === 'land') return { chest: 0.6, head: -0.4, arm: [-0.4, 0.5], leg: -0.5, knee: 0.9, foot: -0.4 };
   if (s === 'stalk') { const w = Math.sin(t * 4.2); return { chest: 0.15, head: 0.05, arm: [-w * 0.3, w * 0.4], elbow: -0.3, leg: [w * 0.4, -w * 0.4], knee: [Math.max(0, -w) * 0.5, Math.max(0, w) * 0.5] }; }
   if (s === 'roar') return { chest: -0.25, head: -0.3, arm: [0.5, 0.5], elbow: -0.9 };
-  if (s === 'feint') return p < 0.6 ? { chest: -0.2, arm: [-2.8, -0.4], elbow: [-0.5, -0.5] } : { chest: 0.4, arm: [-0.9, 0.2] };
+  if (s === 'feint') return p < 0.6 ? { chest: -0.2, arm: [-2.3, -0.4], elbow: [-0.5, -0.5] } : { chest: 0.4, arm: [-0.9, 0.2] };
   if (s === 'arrive') return { chest: -0.35, arm: [0.4, 0.4], leg: [-0.3, 0.2] };
   return { chest: 0.12 + br, head: 0.15, arm: [-0.35 + br, 0.1], elbow: -0.35 };
 }

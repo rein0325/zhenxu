@@ -14,7 +14,7 @@ export function makeTitle({ scene, camera, boss, hemi, sun, pose }) {
     stop() { if (!on) return; on = false; group.visible = false; boss.root.visible = false; boss.root.scale.setScalar(1); boss.root.rotation.set(0, 0, 0); hemi.intensity = day.hemi; sun.intensity = day.sun; sun.position.copy(day.pos); sun.color.copy(day.color); camera.clearViewOffset(); camera.rotation.set(0, 0, 0); },
     step(dt) {
       t += dt; flash *= Math.exp(-3.2 * dt); const br = Math.sin(t * 1.4) * 0.03;
-      hemi.intensity = 0.1 + flash * 1.8; sun.intensity = 0.12 + flash * 2.6; sun.position.set(-2, 3, 4); rimL.intensity = 0.42 + Math.sin(t * 1.1) * 0.12; rimR.intensity = 0.16; // 卡通材質背光面也會亮七成，所以要壓很低
+      hemi.intensity = 0.1 + flash * 1.8; sun.intensity = 0.2 + flash * 2.6; sun.position.set(-2, 3, 4); rimL.intensity = 0.42 + Math.sin(t * 1.1) * 0.12; rimR.intensity = 0.16; // 卡通材質背光面也會亮七成，所以要壓很低
       pose(boss, dt, { chest: 0.08 + br, head: 0.12 - br, arm: [0.25 + br, 0.12], elbow: [-0.35, -0.3] }); boss.animate(dt, t, 0.35);
       const p = geo.attributes.position; for (let i = 0; i < N; i++) { let y = p.getY(i) + V[i][1] * dt; if (y > 3.4) y = 0; p.setXYZ(i, p.getX(i) + Math.sin(t * 0.7 + V[i][0]) * 0.05 * dt, y, p.getZ(i)); } p.needsUpdate = true;
       // 直式：臉在左上，右邊留給標題；橫式：整個人靠左

@@ -50,13 +50,17 @@ npm test
 | `src/view/` | 畫面與操作：AR、戰鬥、整備、開始畫面 |
 | `src/model/` | 3D 模型：分身、始皇、共用建模工具 |
 | `tests/` | 自動測試 |
+| `models/` | 始皇的模型檔，由 `tools/blender/` 產生 |
 | `tools/boss.html` | 單獨檢視 Boss 模型 |
+| `tools/motion.html` | 動作檢查：`?sheet` 把招式排成圖，`?check` 計算穿模 |
+| `tools/blender/` | 用 Blender 產生始皇模型的程式，用法寫在 `qin.py` 開頭 |
 
 調整數字：戰鬥與魔力在 `src/logic/battleLogic.js`，裝備在 `src/logic/gear.js`，掉落與強化在 `src/logic/inventory.js`，側身靈敏度在 `src/logic/motion.js`。
 
 ## 使用的外部資源
 
 - [Three.js](https://threejs.org/) 0.170（MIT），從 jsDelivr 載入
+- [Blender Human Base Meshes](https://www.blender.org/download/demo-files/)（CC0），始皇頭與手的底模
 - [Noto Serif TC](https://fonts.google.com/noto/specimen/Noto+Serif+TC)（SIL OFL 1.1），從 Google Fonts 載入
 
 模型、動作與音效都由程式產生。
