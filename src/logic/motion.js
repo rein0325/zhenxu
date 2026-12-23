@@ -33,3 +33,27 @@ export class MotionLogic {
     if (this.t - this.last > MCFG.still) { this.count = 0; if (this.walking) { this.walking = false; this.onWalk(false); } }
   }
 }
+
+// AR 模式：手機知道自己在空間中的位置，直接量身體往左右移了多少，比加速度推算準。
+export const LCFG = {
+  side: 0.22,                  // 往旁邊移多少公尺算一次閃避
+  follow: 1.5,                 // 秒；基準位置多久跟上身體，慢慢挪動不會觸發
+  rest: 0.9, rearm: 0.45,      // 閃完要站回原位（分數降到這以下）才算下一次
+  stay: 6,                     // 秒；閃完一直沒站回來，就改用現在的位置當基準
+  leave: 1.5, back: 1.2,       // 離開起點多遠算走掉、走回多近算回來（公尺）
+};
+export class LeanLogic {
+  constructor({ onDodge = () => {}, onWalk = () => {} } = {}) { this.onDodge = onDodge; this.onWalk = onWalk; this.base = null; this.score = 0; this.wait = 0; this.armed = true; this.walking = false; }
+  // x、z：手機位置；rx、rz：鏡頭右方的水平方向；dt：秒
+  feed({ x, z, rx, rz, dt }) {
+    const len = Math.hypot(rx, rz); if (!(dt > 0) || !len) return; dt = Math.min(dt, 0.1); this.base ??= { x, z };
+    this.score = ((x - this.base.x) * rx + (z - this.base.z) * rz) / len / LCFG.side;
+    const k = this.armed ? 1 - Math.exp(-dt / LCFG.follow) : 0; this.base.x += (x - this.base.x) * k; this.base.z += (z - this.base.z) * k;
+    this.wait -= dt; const m = Math.abs(this.score);
+    if (this.armed && m >= 1) { this.armed = false; this.wait = LCFG.rest; this.held = 0; this.onDodge(this.score < 0 ? 'left' : 'right'); }
+    else if (!this.armed && this.wait <= 0 && m < LCFG.rearm) this.armed = true;
+    else if (!this.armed && (this.held += dt) > LCFG.stay) { this.armed = true; this.base = { x, z }; }
+    const far = Math.hypot(x, z); // 起點是開始 AR 時站的位置
+    if (!this.walking && far > LCFG.leave) { this.walking = true; this.onWalk(true); } else if (this.walking && far < LCFG.back) { this.walking = false; this.onWalk(false); }
+  }
+}

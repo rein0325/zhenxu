@@ -7,7 +7,8 @@ import { SLOTS, describe } from './logic/gear.js';
 import { BOSSES, MATERIALS, itemOf, makeStore } from './logic/inventory.js';
 import { makeBattle } from './view/battleView.js';
 import { BCFG } from './logic/battleLogic.js';
-import { MotionLogic } from './logic/motion.js';
+import { MotionLogic, LeanLogic } from './logic/motion.js';
+import { makeAR } from './view/arView.js';
 import { makeTitle } from './view/titleView.js';
 
 const $ = id => document.getElementById(id);
@@ -91,13 +92,14 @@ const logic = new SpawnLogic((s, l) => {
 });
 let feintHit = false;
 
-const look = new THREE.Vector3(), v = new THREE.Vector3();
-const aimGround = () => { camera.getWorldDirection(look); if (look.y > -0.03) return null; const k = CFG.eyeHeight / -look.y; return { x: look.x * k, z: look.z * k }; };
-const aimHeight = () => { camera.getWorldDirection(look); return CFG.eyeHeight + logic.pedestal.dist * look.y / Math.max(0.05, Math.hypot(look.x, look.z)); };
+const look = new THREE.Vector3(), v = new THREE.Vector3(), eye = new THREE.Vector3(0, CFG.eyeHeight, 0); // eye：手機目前的位置；只有 AR 模式會移動
+const ar = makeAR({ renderer, onEnd: () => location.reload() }); // 按返回離開 AR 就回到開始畫面；進度已經存在手機裡
+const aimGround = () => { if (ar.hit) return ar.hit; camera.getWorldDirection(look); if (look.y > -0.03) return null; const k = eye.y / -look.y; return { x: eye.x + look.x * k, z: eye.z + look.z * k }; };
+const aimHeight = () => { camera.getWorldDirection(look); const d = Math.hypot(logic.dir.x * logic.pedestal.dist - eye.x, logic.dir.z * logic.pedestal.dist - eye.z); return eye.y + d * look.y / Math.max(0.05, Math.hypot(look.x, look.z)); };
 const WHY = { near: '太近了，請退後到 5 公尺以上，或對準遠一點', far: '太遠了，請靠近一點，或把手機朝下一點', high: '太高了，請對準台座頂部' };
 $('place').onclick = () => {
   let r;
-  if (logic.state === 'placeBase') { const g = aimGround(); r = g ? logic.placeBase(g) : { reason: 'far' }; }
+  if (logic.state === 'placeBase') { const g = aimGround(); r = g ? logic.placeBase(g) : { reason: 'far' }; if (r.ok && g.y !== undefined) ar.setFloor(g.y); }
   else r = logic.placeTop(aimHeight());
   if (!r.ok) { hint = WHY[r.reason] || ''; hintT = 2.5; }
 };
@@ -113,6 +115,7 @@ const motion = new MotionLogic({
   onDodge(d) { dodges = [...dodges.slice(-3), `${d === 'left' ? '左' : '右'}${Math.abs(motion.score).toFixed(1)}`]; battle.dodge(d); },
   onWalk(w) { walking = w && !!battle.logic; setPause(); },
 });
+const leaning = new LeanLogic({ onDodge: d => { dodges = [...dodges.slice(-3), d === 'left' ? '左' : '右']; battle.dodge(d); }, onWalk: w => { walking = w && !!battle.logic; setPause(); } });
 let tiltNow = null;
 function onMotion(m) { const now = m.timeStamp / 1000; if (tiltNow && motionAt) { motion.feed({ a: m.acceleration, g: m.accelerationIncludingGravity, ...tiltNow, angle: screen.orientation?.angle ?? window.orientation ?? 0, dt: now - motionAt }); battle.motion = motion.samples > 10; } motionAt = now; }
 
@@ -141,13 +144,14 @@ $('goSim').onclick = () => { audio(); begin(true); };
 $('goCam').onclick = async () => {
   audio();
   try {
+    if (ar.supported) { await ar.start(); begin(false); battle.motion = true; return; }
     // iPhone 規定要在點擊當下先請求動作感測器
     const ask = E => E?.requestPermission?.() ?? Promise.resolve('granted'), [look, move] = await Promise.all([ask(window.DeviceOrientationEvent), ask(window.DeviceMotionEvent).catch(() => 'denied')]); // 兩個要在同一次點擊裡一起請求
     if (look !== 'granted') throw new Error('沒有動作感測器權限');
     if (!navigator.mediaDevices) throw new Error('相機需要 HTTPS 網址');
     const cam = $('cam'); cam.srcObject = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
     cam.hidden = false; await cam.play(); addEventListener('deviceorientation', onOrient); if (move === 'granted') addEventListener('devicemotion', onMotion); begin(false); // 沒有動作權限時，改用滑動閃避
-  } catch (x) { $('err').textContent = `無法啟動相機：${x.message}。可以先用電腦模擬。`; }
+  } catch (x) { $('err').textContent = `無法啟動相機：${x.message}。再按一次試試，或先用電腦模擬。`; }
 };
 
 // ---- 每一幀 ----
@@ -178,8 +182,11 @@ const bossNdc = () => { const b = battle.logic?.boss ?? logic.boss; v.set(b.x, b
 function step(dt) {
   T += dt;
   // 1. 先更新視角並判斷看不看得到，再疊加震動，震動才不會影響判定
-  if (gyro) camera.quaternion.slerp(gyro, 1 - Math.exp(-25 * dt)); else camera.quaternion.setFromEuler(e.set(pitch, yaw, 0, 'YXZ'));
-  camera.position.set(0, CFG.eyeHeight, 0); camera.updateMatrixWorld(); camera.getWorldDirection(look);
+  const xr = renderer.xr.isPresenting;
+  if (xr) { renderer.xr.updateCamera(camera); eye.copy(camera.position); leaning.feed({ x: eye.x, z: eye.z, rx: camera.matrixWorld.elements[0], rz: camera.matrixWorld.elements[2], dt }); }
+  else if (gyro) camera.quaternion.slerp(gyro, 1 - Math.exp(-25 * dt)); else camera.quaternion.setFromEuler(e.set(pitch, yaw, 0, 'YXZ'));
+  if (!xr) camera.position.copy(eye);
+  camera.updateMatrixWorld(); camera.getWorldDirection(look);
   const n = bossNdc(); seen = n.seen;
   logic.update(dt, seen);
   const s = logic.state, p = logic.progress, b = logic.boss, placing = s === 'placeBase' || s === 'placeTop';
@@ -188,7 +195,7 @@ function step(dt) {
   const fighting = battle.logic; let say = '';
   if (fighting) {
     say = battle.update(dt, T, Math.atan2(-look.x, -look.z), pose, logic.paused);
-    if (!gyro && !drag) { const m = fighting.boss, n2 = fighting.crisis ? m : fighting.avatar, tx = (m.x + n2.x) / 2, tz = (m.z + n2.z) / 2, k = 1 - Math.exp(-3 * dt), d = Math.atan2(-tx, -tz) - yaw; yaw += Math.atan2(Math.sin(d), Math.cos(d)) * k; pitch += ((fighting.crisis ? 0.1 : 0.03) - pitch) * k; }
+    if (!gyro && !xr && !drag) { const m = fighting.boss, n2 = fighting.crisis ? m : fighting.avatar, tx = (m.x + n2.x) / 2, tz = (m.z + n2.z) / 2, k = 1 - Math.exp(-3 * dt), d = Math.atan2(-tx, -tz) - yaw; yaw += Math.atan2(Math.sin(d), Math.cos(d)) * k; pitch += ((fighting.crisis ? 0.1 : 0.03) - pitch) * k; }
   } else {
   // Boss
   boss.root.visible = !placing && s !== 'omen';
@@ -239,7 +246,7 @@ function step(dt) {
   renderer.render(scene, camera);
 }
 let last = performance.now();
-renderer.setAnimationLoop(now => { const dt = Math.min(0.05, (now - last) / 1000); last = now; if (gear.isOpen) return; if (running) step(dt); else { title.step(dt); renderer.render(scene, camera); } });
+renderer.setAnimationLoop((now, frame) => { const dt = Math.min(0.05, Math.max(0, (now - last) / 1000)); last = now; ar.update(frame); if (gear.isOpen) { if (renderer.xr.isPresenting) gear.frame(now); return; } if (running) step(dt); else { title.step(dt); renderer.render(scene, camera); } }); // AR 進行中瀏覽器可能停掉一般的動畫迴圈，整備預覽由 gear.frame 代跑
 
 // 測試用：可直接指定視角並快轉
-window.__spawn = { title, motion, logic, battle, gear, store, avatar, renderer, SIM, step, aim(y, p) { yaw = y; pitch = p; }, get seen() { return seen; } };
+window.__spawn = { ar, leaning, camera, title, motion, logic, battle, gear, store, avatar, renderer, SIM, step, aim(y, p) { yaw = y; pitch = p; }, get seen() { return seen; } };

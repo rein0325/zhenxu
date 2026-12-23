@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MotionLogic } from '../src/logic/motion.js';
+import { MotionLogic, LeanLogic } from '../src/logic/motion.js';
 
 // 用假的動作產生感測器資料。x(t)：手機往右的位移（公尺）；roll：順時針傾斜（度）；z(t)：上下位移
 function play({ x = () => 0, z = () => 0, roll = () => 0, T = 3, hz = 60, ios = false, noAcc = false, angle = 0, noise = 0 }) {
@@ -28,3 +28,19 @@ test('連續走動會提醒，停下就解除；側身閃避不算走路', () =>
   const step = t => t < 5 ? 0.025 * Math.sin(t * Math.PI * 2 * 1.9) : 0.025 * Math.sin(5 * Math.PI * 2 * 1.9); assert.deepEqual(play({ T: 8, z: step }).walks, [true, false]);
   const many = [1, 3.2, 5.4, 7.6].map((t, i) => lean(i % 2 ? 0.35 : -0.35, t)), dip = [1, 3.2, 5.4, 7.6].map(t => lean(-0.06, t)); assert.deepEqual(play({ T: 10, x: t => many.reduce((s, f) => s + f(t), 0), z: t => dip.reduce((s, f) => s + f(t), 0) }).walks, []);
 });
+
+// AR 模式：直接用位置。face 是玩家面向的角度，x(t) 是往自己右邊移的公尺數
+function ar({ x = () => 0, face = 0, T = 4, hz = 60 }) {
+  const got = [], walks = [], m = new LeanLogic({ onDodge: d => got.push(d), onWalk: w => walks.push(w) }), rx = Math.cos(face), rz = -Math.sin(face);
+  for (let t = 0; t < T; t += 1 / hz) m.feed({ x: rx * x(t), z: rz * x(t), rx, rz, dt: 1 / hz });
+  return { got, walks };
+}
+test('AR 側身：任何面向都分得出左右，擺回來不算反方向', () => {
+  for (const face of [0, 1.6, 3.14, -2]) for (const hz of [30, 60]) for (const [d, name] of [[0.3, 'right'], [-0.3, 'left']]) assert.deepEqual(ar({ face, hz, x: lean(d) }).got, [name], `${face} ${hz} ${d}`);
+});
+test('AR 側身：站著晃、慢慢挪都不算；連續兩次都算', () => {
+  for (const x of [t => 0.05 * Math.sin(t * 8), lean(0.3, 0.5, 3)]) assert.deepEqual(ar({ x, T: 6 }).got, []);
+  const a = lean(0.3, 1), b = lean(-0.3, 3.6); assert.deepEqual(ar({ T: 6, x: t => a(t) + b(t) }).got, ['right', 'left']);
+});
+test('AR：走離起點會暫停，走回來解除', () => { assert.deepEqual(ar({ T: 20, x: t => t < 8 ? t * 0.25 : Math.max(0, 2 - (t - 8) * 0.25) }).walks, [true, false]); });
+test('AR 側身：閃過去停多久再站回來，都只算一次', () => { for (const hold of [0.5, 1.5, 2.5, 5]) for (const d of [0.3, -0.3]) assert.equal(ar({ T: 10, x: lean(d, 1, 0.4, hold) }).got.length, 1, `${hold} ${d}`); });
