@@ -237,6 +237,8 @@ export function makeAvatar(scene, height = 1.7) {
   shadow.rotation.x = -PI / 2; scene.add(shadow, root); root.visible = shadow.visible = false;
   const all = [...Object.values(M), outline, mat, ink];
   return {
+    // 某一件裝備的所有網格（要先穿上），整備畫面用來單獨顯示
+    pieces(key) { const out = [...blocks[key.replace(':', '_')] ?? []]; for (const g of built.get(key) ?? []) g.traverse(o => { if (o.isMesh) out.push(o); }); return out; },
     root, j, shadow, equip, paint, ready, bones: B, blocks, get loadout() { return loadout; },
     get triangles() { let n = triangles; for (const [m] of Object.values(blocks)) if (m.visible) n += m.geometry.index.count / 3; return n; },
     setOpacity(o) { for (const m of all) { m.opacity = o; m.depthWrite = o > 0.9; } },

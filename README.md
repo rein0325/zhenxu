@@ -53,6 +53,7 @@ npm test
 | `models/` | 始皇與分身的模型檔，由 `tools/blender/` 產生 |
 | `tools/boss.html` | 單獨檢視 Boss 模型 |
 | `tools/motion.html` | 始皇動作檢查：`?sheet` 把招式排成圖，`?check` 計算穿模 |
+| `src/view/gearStage.js` | 整備畫面的 3D：分身、裝備大圖、自動拍的圖示 |
 | `tools/avatar.html` | 分身檢查：同上，另有 `?look` 四面、`?gear` 每件裝備 |
 | `tools/blender/` | 用 Blender 產生模型的程式：`qin.py` 始皇、`avatar.py` 分身、`kit.py` 共用工具，用法寫在各檔開頭 |
 

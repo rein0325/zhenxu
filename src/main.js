@@ -91,7 +91,7 @@ $('where').onclick = () => {
 function showLoot({ plan, mats, perfect }) {
   const line = (cls, text) => { const e = document.createElement('p'); e.className = cls; e.textContent = text; return e; }, box = $('lootList'), it = plan && itemOf(plan);
   box.replaceChildren(...(place ? [line('ok', `已鎮壓 ${place.name}（${visited().length}/${LANDMARKS.length}）`)] : []), ...(it ? [line('name', `圖紙：${it.name}`), line('', `${SLOTS[plan.split(':')[0]]}　${describe(it)}`)] : [line('', '這裡的圖紙已收齊，改為更多素材')]), ...Object.entries(mats).map(([m, n]) => line('mat', `${MATERIALS[m]} ×${n}`)), ...(perfect ? [line('ok', '分身沒有倒下，素材加量')] : []));
-  $('lootTitle').textContent = `擊敗${BOSSES.qin.name.split('・')[0]}！`; $('lootMake').hidden = !it; $('lootMake').onclick = () => { logic.reset(); gear.open(plan); };
+  $('lootTitle').textContent = `擊敗${BOSSES.qin.name.split('・')[0]}！`; $('lootMake').hidden = !it; $('lootMake').onclick = () => { logic.reset(); gear.open(plan, '獲得新圖紙'); };
   $('loot').hidden = false; document.body.classList.add('result'); tone(500, 1000, 0.5, 0.15, 'triangle');
 }
 $('lootAgain').onclick = () => logic.reset();

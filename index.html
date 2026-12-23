@@ -2,7 +2,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <title>鎮墟：萬古甦醒</title>
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@900&amp;text=%E9%8E%AE%E5%A2%9F%E8%90%AC%E5%8F%A4%E7%94%A6%E9%86%92%E8%B9%9F%E5%B7%B2%E7%94%B1%E6%88%91%E4%B9%8B%EF%BC%8C%E3%80%82&amp;display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@900&amp;text=%E9%8E%AE%E5%A2%9F%E8%90%AC%E5%8F%A4%E7%94%A6%E9%86%92%E8%B9%9F%E5%B7%B2%E7%94%B1%E6%88%91%E4%B9%8B%EF%BC%8C%E3%80%82%E6%95%B4%E5%82%99%E5%88%86%E8%BA%AB%E8%A3%BD%E4%BD%9C%E5%AE%8C%E6%88%90%E7%8D%B2%E5%BE%97%E6%96%B0%E5%9C%96%E7%B4%99%2B0123456789%EF%BC%8F%E3%80%80%E9%9D%92%E9%8B%92%E9%95%B7%E5%8A%8D%E9%9B%99%E6%9C%88%E7%9F%AD%E5%88%83%E7%A0%B4%E9%99%A3%E6%A7%8D%E7%A7%A6%E9%8A%85%E6%98%9F%E7%B4%97%E9%A1%8D%E5%86%A0%E7%8E%84%E9%90%B5%E6%88%B0%E7%9B%94%E9%A2%A8%E7%BE%BD%E6%96%97%E7%AC%A0%E5%8D%81%E4%BA%8C%E6%97%92%E9%9B%B2%E8%A1%A3%E5%B1%B1%E7%B4%8B%E9%87%8D%E7%94%B2%E5%A4%9C%E8%A1%8C%E8%A3%9D%E5%85%B5%E9%A6%AC%E4%BF%91%E6%9C%AD%E9%A0%AD%E5%B8%83%E9%9D%B4%E5%B2%B3%E8%B8%8F%E7%87%95%E6%B0%B4%E9%8A%80%E5%B1%A5%E5%B9%B3%E5%AE%89%E7%8E%89%E4%BD%A9%E8%B5%A4%E7%84%B0%E7%AC%A6%E6%B5%81%E9%88%B4%E5%A7%8B%E7%9A%87%E7%92%BD%E6%AD%A6%E5%99%A8%E9%83%A8%E9%9E%8B%E5%AD%90%E9%A3%BE%E5%93%81&amp;display=swap">
 <link rel="stylesheet" href="css/style.css">
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
 </head><body>
@@ -28,5 +28,7 @@
 <div id="loot" hidden role="dialog" aria-labelledby="lootTitle"><h2 id="lootTitle"></h2><div id="lootList"></div><button id="lootMake">製作這件裝備</button><button class="s" id="lootGear">整備分身</button><button class="s" id="lootAgain">再次挑戰</button></div>
 <div id="lose" hidden role="dialog" aria-labelledby="loseTitle"><h2 id="loseTitle">撤退，再挑戰</h2><p id="loseText"></p><button id="loseAgain">再次挑戰</button><button class="s" id="loseGear">整備分身</button></div>
 <div id="gear" hidden role="dialog" aria-label="整備分身"><canvas id="gearView" aria-label="分身預覽，左右拖曳可旋轉"></canvas>
-<div id="gearSide"><div id="gearStats"></div><div id="gearTabs"></div><div id="gearItems"></div><div id="gearUp"></div><button id="gearDone">完成</button></div></div>
+<div id="gearHead"><strong id="gearTitle" class="se"></strong><div id="gearMats"></div><button id="gearClose"></button></div>
+<div id="gearSlots"></div><div id="gearHome"><div id="gearStats" class="stats"></div><button id="gearMore" class="link"></button><button id="gearDone" class="se">完成</button></div>
+<div id="gearSheet" hidden></div><div id="gearName" class="se" hidden></div><div id="gearBook" hidden></div></div>
 <script type="module" src="src/main.js"></script></body></html>
