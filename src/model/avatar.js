@@ -80,9 +80,11 @@ export function makeAvatar(scene, height = 1.7) {
     const b = new THREE.Bone(), o = parent ? pos[parent] : [0, 0, 0]; b.name = n; b.position.set(x - o[0], y - o[1], z - o[2]);
     (parent ? B[parent] : rig).add(b); B[n] = b; list.push(b); inverse.push(new THREE.Matrix4().makeTranslation(-x, -y, -z));
   }
-  B.hand0.rotation.order = B.hand1.rotation.order = 'ZXY'; const at = new THREE.Vector3();
+  B.hand0.rotation.order = B.hand1.rotation.order = 'YZX';
+  const at = new THREE.Vector3();
   // weapon 是「手腕＋劍」合起來的角度，由 animate 分給手和武器兩根骨頭，握拳才會跟著劍轉
-  const pair = n => [B[n + 0], B[n + 1]], j = { body: B.body, chest: B.chest, head: B.head, weapon: [new THREE.Object3D(), new THREE.Object3D()] }; for (const n of ['arm', 'elbow', 'leg', 'knee', 'foot']) j[n] = pair(n);
+  // roll.x：前臂翻轉多少，讓刃口對準揮砍方向；0 是直劈，±90 度是橫砍
+  const pair = n => [B[n + 0], B[n + 1]], j = { roll: new THREE.Object3D(), body: B.body, chest: B.chest, head: B.head, weapon: [new THREE.Object3D(), new THREE.Object3D()] }; for (const n of ['arm', 'elbow', 'leg', 'knee', 'foot']) j[n] = pair(n);
   const hem = [joint(B.body), joint(B.body)]; for (const h of hem) h.position.set(0, pos.hemF0[1] - pos.body[1], 0); // 舊裝備的下襬
   // 舊裝備掛的位置：名稱 → 該關節底下縮放過的群組
   const slotOf = new Map(), fit = (name, bone) => { const g = joint(bone), [sx, sy, sz, x, y, z] = FIT[name]; g.scale.set(sx, sy, sz); g.position.set(x, y, z); slotOf.set(g, name); return g; };
@@ -116,7 +118,7 @@ export function makeAvatar(scene, height = 1.7) {
   const BUILD = {
     weapon: {
       qin(at) { // 秦銅長劍：細長青銅刃、玉光劍脊
-        const g = grip(at, 0); add(g, 'robe', cyl(0.0088, 0.0088, 0.11, 8), [0, -0.012, 0]); add(g, 'gold', cyl(0.018, 0.013, 0.014, 10), [0, -0.07, 0]);
+        const g = grip(at, 0); g.rotation.y = PI / 2; add(g, 'robe', cyl(0.0088, 0.0088, 0.11, 8), [0, -0.012, 0]); add(g, 'gold', cyl(0.018, 0.013, 0.014, 10), [0, -0.07, 0]);
         add(g, 'gold', box(0.078, 0.022, 0.026), [0, 0.05, 0]); add(g, 'jade', ball(0.008, 8, 6), [0, 0.05, 0.013]); add(g, 'bronze', blade(0.028, 0.6, 0.14), [0, 0.056, 0]); add(g, 'jade', box(0.0055, 0.42, 0.0185), [0, 0.27, 0]);
       },
       twin(at) {
@@ -249,6 +251,8 @@ export function makeAvatar(scene, height = 1.7) {
       for (const i of [0, 1]) {
         const s = i ? 1 : -1, w = j.weapon[i].rotation.x, up = Math.min(1, Math.abs(j.arm[i].rotation.x) / 1.4), [front, back] = skirtSwing(j.leg[i].rotation.x, j.knee[i].rotation.x), hand = B['hand' + i];
         hand.rotation.x = w * 0.55; B['weapon' + i].rotation.x = w * 0.45;
+        const roll = i === 0 || loadout.weapon === 'twin' ? j.roll.rotation.x : 0, shaft = loadout.weapon === 'spear'; // 長槍是在手裡轉槍桿，刀劍是翻前臂與手腕
+        j.elbow[i].rotation.y = shaft ? 0 : roll * 0.4; hand.rotation.y = shaft ? 0 : roll * 0.6; B['weapon' + i].rotation.z = shaft ? roll : 0;
         j.arm[i].rotation.z = s * (0.26 - 0.14 * up + 0.6 * Math.max(0, front - 0.5) + 0.3 * Math.abs(j.chest.rotation.y)); // 手垂在身旁、轉身、膝蓋抬高掀起下襬時往外張，手才不會插進布裡
         let tilt = 0; if (grounded && (i === 0 || loadout.weapon === 'twin')) { hand.updateWorldMatrix(true, false); tilt = tipTilt((at.setFromMatrixPosition(hand.matrixWorld).y - root.position.y) / height, Math.sin(j.body.rotation.x + j.chest.rotation.x + j.arm[i].rotation.x + j.elbow[i].rotation.x + w), REACH[loadout.weapon]); }
         hand.rotation.z += (s * tilt - hand.rotation.z) * (tilt ? 1 : k);
@@ -282,13 +286,13 @@ export function avatarPose(a, S, t, gait) {
   if (a.state === 'roll') return [{ chest: 0.9, head: 0.6, arm: -1.2, elbow: -1, leg: -1.7, knee: 2, weapon: kind === 'spear' ? 2.2 : 1 }, 0];
   if (a.state === 'hurt') return [{ chest: -0.4, head: -0.3, arm: 0.5, elbow: -0.5, leg: [-0.3, 0.2] }, 0];
   if (a.state === 'attack') {
-    const cut = a.t >= S.hitAt * 0.7, last = a.combo === S.combo.length - 1, side = a.combo % 2 ? -1 : 1, legs = { leg: [0.35, -0.55], knee: [0.2, 0.45], foot: [-0.4, 0.1] };
+    const cut = a.t >= S.hitAt * 0.7, last = a.combo === S.combo.length - 1, side = a.combo % 2 ? -1 : 1, roll = -side * PI / 2, legs = { leg: [0.35, -0.55], knee: [0.2, 0.45], foot: [-0.4, 0.1] };
     if (kind === 'spear') return last
-      ? [{ ...legs, chest: 0.25, arm: [-1.35, -0.9], elbow: [-0.15, -0.7], weapon: 1.45 }, cut ? 1.3 : -1.4]
+      ? [{ ...legs, chest: 0.25, arm: [-1.35, -0.9], elbow: [-0.15, -0.7], weapon: 1.45, roll: PI / 2 }, cut ? 1.3 : -1.4]
       : cut ? [{ ...legs, chest: 0.35, head: -0.25, arm: [-1.65, -1.2], elbow: [-0.05, -0.3], weapon: 1.4 }, 0.08] : [{ ...legs, chest: 0.05, arm: [0.75, -0.9], elbow: [-1.6, -0.6], weapon: 0.85 }, -0.6];
     if (last) return [{ ...legs, chest: cut ? 0.55 : -0.3, head: cut ? -0.3 : 0.1, arm: kind === 'twin' ? (cut ? -0.7 : -2.9) : [cut ? -0.7 : -3, 0.3], elbow: cut ? -0.1 : -0.5, weapon: cut ? 1.2 : 0.3 }, 0];
-    if (kind === 'twin') { const on = a.combo % 2; return [{ ...legs, chest: 0.3, head: -0.15, arm: on ? [0.3, cut ? -1.5 : -1.1] : [cut ? -1.5 : -1.1, 0.3], elbow: on ? [-1.2, cut ? -0.1 : -1.2] : [cut ? -0.1 : -1.2, -1.2], weapon: 1.25 }, side * (cut ? 0.9 : -0.8)]; }
-    return [{ ...legs, chest: 0.25, head: -0.15, arm: [-1.4, 0.4], elbow: [-0.1, -0.8], weapon: 1.3 }, side * (cut ? 1.15 : -1)];
+    if (kind === 'twin') { const on = a.combo % 2; return [{ ...legs, chest: 0.3, head: -0.15, arm: on ? [0.3, cut ? -1.5 : -1.1] : [cut ? -1.5 : -1.1, 0.3], elbow: on ? [-1.2, cut ? -0.1 : -1.2] : [cut ? -0.1 : -1.2, -1.2], weapon: 1.25, roll }, side * (cut ? 0.9 : -0.8)]; }
+    return [{ ...legs, chest: 0.25, head: -0.15, arm: [-1.4, 0.4], elbow: [-0.1, -0.8], weapon: 1.3, roll }, side * (cut ? 1.15 : -1)];
   }
   if (a.moving) {
     const p = a.pace / S.speed, bend = [Math.max(0, Math.cos(gait)) * 1.25 * p + 0.15, Math.max(0, -Math.cos(gait)) * 1.25 * p + 0.15];

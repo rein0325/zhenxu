@@ -30,3 +30,7 @@ test('蹲下時身體下降，站直時不動；刃尖會碰地才翻手腕', ()
   assert.ok(Math.abs(legDrop(r(0, 0), r(0, 0), r(0, 0))) < 1e-9); assert.ok(legDrop(r(-0.6, -0.6), r(1, 1), r(-0.4, -0.4)) > 0.03);
   assert.equal(tipTilt(0.5, 0.5, 0.5), 0); const a = tipTilt(0.4, 1, 0.53); assert.ok(Math.abs(Math.cos(a) * 0.53 - 0.38) < 1e-9);
 });
+test('刃口對準揮砍方向：橫砍時翻前臂九十度，左右相反；最後一刀直劈不翻', () => {
+  const pose = new Function(`const PI = Math.PI; ${src.slice(src.indexOf('export function avatarPose'), src.indexOf('\n}', src.indexOf('export function avatarPose')) + 2).replace('export ', '')} return avatarPose;`)();
+  for (const id of ['sword', 'qin', 'twin']) { const S = ITEMS.weapon[id], at = combo => pose({ state: 'attack', t: S.time, combo }, S, 0, 0)[0].roll ?? 0; assert.ok(Math.abs(at(0) + Math.PI / 2) < 1e-9); assert.ok(Math.abs(at(1) - Math.PI / 2) < 1e-9); assert.equal(at(S.combo.length - 1), 0); }
+});

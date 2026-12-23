@@ -1,7 +1,7 @@
 <!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><title>動作檢查：分身</title>
 <style>body{margin:0;background:#59636b;color:#fff;font:15px "Microsoft JhengHei",system-ui,sans-serif}canvas{display:block}p{margin:8px}</style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script></head>
-<body><p id="info">?sheet 每個動作一排；?gear 每件裝備一格；?look 站姿四面；?check 計算穿模</p><canvas id="s"></canvas>
+<body><p id="info">?sheet 每個動作一排；?gear 每件裝備一格；?look 站姿四面；?check 計算穿模；?edge 刃口偏角</p><canvas id="s"></canvas>
 <script type="module">
 import * as THREE from 'three';
 import { makeAvatar, avatarPose, idlePose } from '../src/model/avatar.js';
@@ -57,11 +57,31 @@ function measure() {
   return out;
 }
 function check(names, every) { const out = {}; for (const n of names) { const worst = {}; let i = 0; for (const [t] of play(n)) if (i++ % every === 0) for (const [k, v] of Object.entries(measure())) if (!(worst[k]?.[0] >= v)) worst[k] = [v, +t.toFixed(2)]; out[n] = worst; } return out; }
+// ---- 刃口偏角：刃的寬度方向與劍尖移動方向差幾度，0 是用刃砍，90 是用劍面拍 ----
+function axis(P, skip) { // 主方向（冪次法）；skip：先扣掉這個方向
+  const c = P.reduce((s, p) => s.add(p), new THREE.Vector3()).divideScalar(P.length), v = new THREE.Vector3(0.3, 0.5, 0.8), Q = P.map(p => { const q = p.clone().sub(c); return skip ? q.addScaledVector(skip, -q.dot(skip)) : q; });
+  for (let n = 0; n < 40; n++) { const o = new THREE.Vector3(); for (const q of Q) o.addScaledVector(q, q.dot(v)); v.copy(o.normalize()); } return v;
+}
+function blade(i) {
+  const kind = av.loadout.weapon, hand = av.bones['weapon' + i].getWorldPosition(new THREE.Vector3()), other = av.bones['weapon' + (1 - i)].getWorldPosition(new THREE.Vector3()), P = [], v = new THREE.Vector3();
+  for (const m of av.pieces('weapon:' + kind)) { const n = m.geometry.attributes.position.count; for (let k = 0; k < n; k++) { m.getVertexPosition(k, v); const p = v.clone().applyMatrix4(m.matrixWorld); if (kind !== 'twin' || p.distanceTo(hand) < p.distanceTo(other)) P.push(p); } }
+  const far = P.reduce((b, p) => p.distanceTo(hand) > b.distanceTo(hand) ? p : b, P[0]), L = far.distanceTo(hand), B = P.filter(p => { const d = p.distanceTo(hand); return d > L * (kind === 'spear' ? 0.86 : 0.3) && d < L * 0.95; }), u = far.clone().sub(hand).normalize();
+  return { tip: far, u, e: axis(B, u) };
+}
+function edge() {
+  const s = S(), out = []; let old = null, label = '';
+  for (const [t, , name] of play('攻擊')) {
+    av.root.updateMatrixWorld(true); const now = [0, ...(s.kind === 'twin' ? [1] : [])].map(blade);
+    if (old && name === label) now.forEach((b, i) => { const v = b.tip.clone().sub(old[i].tip); const speed = v.length() * 60; v.addScaledVector(b.u, -v.dot(b.u)).normalize(); if (speed > 4) out.push([name, i ? '左' : '右', +t.toFixed(2), +speed.toFixed(1), Math.round(Math.acos(Math.min(1, Math.abs(v.dot(b.e)))) * 180 / Math.PI)]); });
+    old = now; label = name;
+  }
+  return out;
+}
 window.av = av; window.THREE = THREE; await av.ready;
 const q = new URLSearchParams(location.search), pick = v => v ? v.split(',').map(i => Object.keys(CASES)[i]) : Object.keys(CASES);
 if (q.has('wear')) av.equip(Object.fromEntries(q.get('wear').split(',').map(x => x.split(':'))));
 if (q.has('sheet')) sheet(pick(q.get('sheet')), +(q.get('yaw') ?? 0.6), +(q.get('count') ?? 8));
 if (q.has('gear')) gear(); if (q.has('look')) look();
-document.getElementById('info').textContent = q.has('check') ? 'RESULT ' + JSON.stringify(check(pick(q.get('check')), +(q.get('every') ?? 4))) : `${av.triangles} 面`;
+document.getElementById('info').textContent = q.has('edge') ? 'RESULT ' + JSON.stringify(edge()) : q.has('check') ? 'RESULT ' + JSON.stringify(check(pick(q.get('check')), +(q.get('every') ?? 4))) : `${av.triangles} 面`;
 window.ok = true;
 </script></body></html>

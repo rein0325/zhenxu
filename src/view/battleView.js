@@ -27,12 +27,12 @@ export function makeBattle({ scene, boss, avatar, fx }) {
   const M = { bronze: toon(0x5f8f78), gold: toon(0xe0a93a), clay: toon(0xa98a72), ink: new THREE.MeshBasicMaterial({ color: 0x0c0a10, side: THREE.BackSide }), mercury: new THREE.MeshPhongMaterial({ color: 0xb9ccdb, specular: 0xffffff, shininess: 90, emissive: 0x33424f }) };
 
   // 揮擊的弧光：大小等於武器的攻擊距離，看得出打不打得到
-  const trail = new THREE.Mesh(flat(new THREE.RingGeometry(0.6, 1, 32, 1, -PI / 2 - 1.05, 2.1)), new THREE.MeshBasicMaterial({ color: 0x9af2ff, transparent: true, depthWrite: false, side: THREE.DoubleSide })); trail.visible = false; scene.add(trail);
+  const trail = new THREE.Mesh(flat(new THREE.RingGeometry(0.6, 1, 32, 1, -PI / 2 - 1.05, 2.1)), new THREE.MeshBasicMaterial({ color: 0x9af2ff, transparent: true, depthWrite: false, side: THREE.DoubleSide })); trail.visible = false; trail.rotation.order = 'YXZ'; scene.add(trail);
   function drawTrail(a, S, dt) {
     if (a.state === 'attack' && a.t >= S.hitAt && a.t - dt < S.hitAt) trailT = 0;
     trailT += dt * 6; trail.visible = trailT < 1; if (!trail.visible) return;
-    const last = a.combo === S.combo.length - 1, thin = S.kind === 'spear' && !last ? 0.14 : 1;
-    trail.position.set(a.x, 0.85, a.z); trail.rotation.set(0, a.yaw, S.kind === 'spear' ? 0 : a.combo % 2 ? -0.35 : 0.35); trail.scale.set(S.range * thin, 1, S.range); trail.material.color.set(L.buff > 0 ? 0xffc94a : 0x9af2ff); trail.material.opacity = (1 - trailT) * (last ? 0.85 : 0.6);
+    const last = a.combo === S.combo.length - 1, thin = S.kind === 'spear' && !last ? 0.14 : 1, chop = last && S.kind !== 'spear'; // chop：最後一刀由上往下劈，弧光要立起來，留一點斜度從背後才看得到
+    trail.position.set(a.x, chop ? 1.05 : 0.85, a.z); trail.rotation.set(chop ? -0.45 : 0, a.yaw, chop ? PI / 2 - 0.4 : S.kind === 'spear' ? 0 : a.combo % 2 ? -0.35 : 0.35); trail.scale.set(S.range * thin, 1, S.range); trail.material.color.set(L.buff > 0 ? 0xffc94a : 0x9af2ff); trail.material.opacity = (1 - trailT) * (last ? 0.85 : 0.6);
   }
 
   function makeHazard(h) {
