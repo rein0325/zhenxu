@@ -15,7 +15,7 @@ export const SLOTS = { weapon: '武器', head: '頭部', body: '衣甲', feet: '
 export const ITEMS = {
   weapon: {
     sword: { name: '青鋒長劍', note: '攻守平均，第三擊加重', kind: 'sword', atk: 10, combo: [1, 1, 1.8], time: 0.38, hitAt: 0.12, range: 1.6 },
-    twin: { name: '雙月短刃', note: '四連擊很快，但要貼身', kind: 'twin', atk: 7, combo: [1, 1, 1, 1.7], time: 0.25, hitAt: 0.08, range: 1.35, crit: 0.12 },
+    twin: { name: '雙月短刃', note: '四連擊很快，但要貼身', kind: 'twin', atk: 7, combo: [1, 1, 1, 1.7], time: 0.25, hitAt: 0.08, range: 1.45, crit: 0.12 },
     spear: { name: '破陣長槍', note: '打得遠又重，出手較慢', kind: 'spear', atk: 14, combo: [1, 1, 1.6], time: 0.54, hitAt: 0.2, range: 2.2 },
     qin: { name: '秦銅長劍', note: '比長劍更長更重，慢一點', from: 'qin', kind: 'sword', atk: 11, combo: [1, 1, 1.9], time: 0.42, hitAt: 0.14, range: 1.8 },
   },

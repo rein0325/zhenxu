@@ -21,8 +21,8 @@ const sun = new THREE.DirectionalLight(0xfff2dd, 2.2); sun.position.set(3, 6, 4)
 function resize() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
 addEventListener('resize', resize); resize();
 
-const boss = makeQinBoss(scene, 2.5);
-const avatar = makeAvatar(scene, 1.7);
+const boss = makeQinBoss(scene, 3.4);
+const avatar = makeAvatar(scene, 1.5);
 
 const ring = (r0, r1, c) => { const m = new THREE.Mesh(new THREE.RingGeometry(r0, r1, 48), new THREE.MeshBasicMaterial({ color: c, transparent: true, side: THREE.DoubleSide, depthWrite: false })); m.rotation.x = -Math.PI / 2; m.visible = false; scene.add(m); return m; };
 const marker = ring(0.45, 0.6, 0xffffff), omenRing = ring(0.8, 1, 0x4dffc0), shock = ring(0.85, 1, 0xf2e2c8);
@@ -36,7 +36,7 @@ function burst(b) {
 
 // 模擬場景：只在電腦模式出現，代替真實的廣場與台座
 const sim = new THREE.Group(); scene.add(sim); sim.visible = false;
-const SIM = { d: 7, top: 1.2 };
+const SIM = { d: 9, top: 1.2 };
 { const g = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.MeshStandardMaterial({ color: 0x8c8a80 })); g.rotation.x = -Math.PI / 2; g.position.y = -0.01;
   const stone = new THREE.MeshStandardMaterial({ color: 0xb9b2a3 });
   const p = new THREE.Mesh(new THREE.BoxGeometry(1.4, SIM.top, 1.4), stone); p.position.set(0, SIM.top / 2, -SIM.d - 0.7);
@@ -188,7 +188,7 @@ function step(dt) {
   const fighting = battle.logic; let say = '';
   if (fighting) {
     say = battle.update(dt, T, Math.atan2(-look.x, -look.z), pose, logic.paused);
-    if (!gyro && !drag) { const m = fighting.boss, n2 = fighting.crisis ? m : fighting.avatar, tx = (m.x + n2.x) / 2, tz = (m.z + n2.z) / 2, k = 1 - Math.exp(-3 * dt), d = Math.atan2(-tx, -tz) - yaw; yaw += Math.atan2(Math.sin(d), Math.cos(d)) * k; pitch += (-0.14 - pitch) * k; }
+    if (!gyro && !drag) { const m = fighting.boss, n2 = fighting.crisis ? m : fighting.avatar, tx = (m.x + n2.x) / 2, tz = (m.z + n2.z) / 2, k = 1 - Math.exp(-3 * dt), d = Math.atan2(-tx, -tz) - yaw; yaw += Math.atan2(Math.sin(d), Math.cos(d)) * k; pitch += ((fighting.crisis ? 0.1 : 0.03) - pitch) * k; }
   } else {
   // Boss
   boss.root.visible = !placing && s !== 'omen';

@@ -5,13 +5,14 @@ import { computeStats, CRIT_BONUS } from './gear.js';
 
 // 分身的生命、攻擊、移速等數值不在這裡，由 gear.js 的裝備決定
 export const BCFG = {
-  arenaR: 2.6, bossR: 1.8, bossMinDist: 3, // 分身活動半徑、Boss 活動半徑、Boss 離玩家本人的最近距離
+  arenaR: 4.5, bossR: 3.2, bossMinDist: 4.5, // 分身活動半徑、Boss 活動半徑、Boss 離玩家本人的最近距離
+  avatarMin: 3, bossSize: 0.4, // 分身離玩家本人的最近距離；Boss 的身體半徑比分身多出的部分（影響貼身距離與打不打得到）
   bossHp: 900, phaseAt: [0.65, 0.3], phaseTime: 1.6, staggerTime: 2.6, staggerBonus: 1.5,
-  bossSpeed: [1.1, 1.3, 1.5], gap: [1.0, 0.75, 0.55], // 各階段的走速、招式間隔
+  bossSpeed: [1.6, 1.9, 2.2], gap: [1.0, 0.75, 0.55], // 各階段的走速、招式間隔
   hurtSafe: 0.6, stun: 0.25,
   roll: { time: 0.45, speed: 5, safe: 0.36 },
   comboWindow: 0.5,
-  lanes: 5, forgive: 0.08,
+  lanes: 7, forgive: 0.08,
 };
 
 // 魔力：本體的資源，召喚分身、護盾、支援技能都用它。固定數值，不受裝備影響
@@ -31,9 +32,9 @@ export const CRISIS = {
 
 // warn：預警秒數；end：整招結束的時間；recover：收招破綻
 export const MOVES = {
-  sweep:   { name: '泰阿橫掃', warn: 0.9, end: 1.1, recover: 0.8, dmg: 18, r: 2.2, half: 1.3 },
-  dash:    { name: '縮地突刺', warn: 0.8, end: 1.1, recover: 0.8, dmg: 20, w: 1.1 },
-  leap:    { name: '天降皇威', warn: 1.1, end: 1.3, recover: 1.0, dmg: 24, r: 1.25 },
+  sweep:   { name: '泰阿橫掃', warn: 0.9, end: 1.1, recover: 0.8, dmg: 18, r: 3.0, half: 1.3 },
+  dash:    { name: '縮地突刺', warn: 0.8, end: 1.1, recover: 0.8, dmg: 20, w: 1.5 },
+  leap:    { name: '天降皇威', warn: 1.1, end: 1.3, recover: 1.0, dmg: 24, r: 1.7 },
   rain:    { name: '十二金人・劍雨', warn: 0.85, recover: 1.0, dmg: 12, r: 0.55 },
   mercury: { name: '水銀江海', warn: 0.9, recover: 0.9, dmg: 16, speed: 3, width: 0.22, gap: 1.9 },
   army:    { name: '兵馬俑軍陣', warn: 1.3, recover: 0, dmg: 28, run: 1.0, gap: 1.7 },
@@ -73,7 +74,9 @@ export class BattleLogic {
   }
 
   get bossProgress() { return this.boss.dur ? clamp(this.boss.t / this.boss.dur, 0, 1) : 0; }
-  keepAvatar(p) { const d = dist(p, this.center); if (d > BCFG.arenaR) { const k = BCFG.arenaR / d; p.x = this.center.x + (p.x - this.center.x) * k; p.z = this.center.z + (p.z - this.center.z) * k; } return p; }
+  keepAvatar(p) {
+    const r = Math.hypot(p.x, p.z), want = Math.max(BCFG.avatarMin, Math.min(this.bossMax, r)); if (r > 0 && want !== r) { p.x *= want / r; p.z *= want / r; } // 不貼到鏡頭、不走進台座
+    const d = dist(p, this.center); if (d > BCFG.arenaR) { const k = BCFG.arenaR / d; p.x = this.center.x + (p.x - this.center.x) * k; p.z = this.center.z + (p.z - this.center.z) * k; } return p; }
   keepBoss(p) {
     const d = dist(p, this.center); if (d > BCFG.bossR) { const k = BCFG.bossR / d; p.x = this.center.x + (p.x - this.center.x) * k; p.z = this.center.z + (p.z - this.center.z) * k; }
     const r = Math.hypot(p.x, p.z); const want = Math.max(BCFG.bossMinDist, Math.min(this.bossMax, r)); if (want !== r) { p.x *= want / r; p.z *= want / r; }
@@ -101,11 +104,11 @@ export class BattleLogic {
     } else if (a.state === 'roll') {
       go(a.yaw, BCFG.roll.speed); if (a.t >= BCFG.roll.time) a.state = 'move';
     } else if (a.state === 'attack') {
-      if (a.t < S.hitAt && dist(a, b) > S.range * 0.63) go(a.yaw, 2.5); // 小踏步貼近
-      if (!a.struck && a.t >= S.hitAt) { a.struck = true; if (dist(a, b) <= S.range && b.y < 0.6) { const crit = this.rng() < S.crit; this.gain(MANA.hit); this.hurtBoss(S.atk * S.combo[a.combo] * (crit ? CRIT_BONUS : 1) * (this.buff > 0 ? 1 + SKILLS.empower.might : 1), crit); } }
+      if (a.t < S.hitAt && dist(a, b) - BCFG.bossSize > S.range * 0.63) go(a.yaw, 2.5); // 小踏步貼近
+      if (!a.struck && a.t >= S.hitAt) { a.struck = true; if (dist(a, b) - BCFG.bossSize <= S.range && b.y < 0.6) { const crit = this.rng() < S.crit; this.gain(MANA.hit); this.hurtBoss(S.atk * S.combo[a.combo] * (crit ? CRIT_BONUS : 1) * (this.buff > 0 ? 1 + SKILLS.empower.might : 1), crit); } }
       if (a.t >= S.time) { a.state = 'move'; a.comboT = BCFG.comboWindow; }
     } else if (a.state === 'hurt' && a.t >= BCFG.stun) a.state = 'move';
-    const d = dist(a, b); if (d < 0.75 && b.y < 0.6 && a.state !== 'roll') { const y = d > 0.01 ? yawTo(b, a) : this.yawOut + Math.PI; a.x = b.x + Math.sin(y) * 0.75; a.z = b.z + Math.cos(y) * 0.75; }
+    const d = dist(a, b); const gap = 0.75 + BCFG.bossSize; if (d < gap && b.y < 0.6 && a.state !== 'roll') { const y = d > 0.01 ? yawTo(b, a) : this.yawOut + Math.PI; a.x = b.x + Math.sin(y) * gap; a.z = b.z + Math.cos(y) * gap; }
     this.keepAvatar(a);
   }
   hurtAvatar(h) {
@@ -173,7 +176,7 @@ export class BattleLogic {
   choose() {
     if (this.next) { const n = this.next; this.next = null; return n; }
     const d = dist(this.boss, this.avatar);
-    const list = POOL[this.phase].filter(m => m !== this.last && !(m === 'sweep' && d > 2.2) && !(m === 'dash' && d < 1.2));
+    const list = POOL[this.phase].filter(m => m !== this.last && !(m === 'sweep' && d > MOVES.sweep.r) && !(m === 'dash' && d < 1.6));
     return list[Math.floor(this.rng() * list.length)];
   }
   addHazard(o) { this.hazards.push({ id: ++this.id, age: -(o.delay || 0), active: 0.15, landed: false, ...o }); }
@@ -193,16 +196,16 @@ export class BattleLogic {
     }
     if (name === 'rain') { const n = this.phase >= 2 ? 12 : 8, gap = this.phase >= 2 ? 0.3 : 0.36; b.rain = { n, gap, sent: 0 }; end = n * gap + M.warn; }
     if (name === 'mercury') {
-      const n = this.phase >= 2 ? 3 : 2, active = 5 / M.speed;
+      const n = this.phase >= 2 ? 3 : 2, active = BCFG.arenaR * 2 / M.speed;
       for (let i = 0; i < n; i++) this.addHazard({ ...base, shape: 'ring', x: b.x, z: b.z, speed: M.speed, width: M.width, active, delay: i * M.gap });
       end = M.warn + (n - 1) * M.gap + 0.6;
     }
     if (name === 'army') {
-      // 五條通道留兩條安全；安全通道離分身（或上一波）不超過兩條，保證跑得到
+      // 七條通道留兩條安全；安全通道就在分身（或上一波）隔壁，保證跑得到
       const w = BCFG.arenaR * 2 / BCFG.lanes, right = { x: Math.cos(this.yawOut), z: -Math.sin(this.yawOut) };
       let near = clamp(Math.floor(((a.x - this.center.x) * right.x + (a.z - this.center.z) * right.z + BCFG.arenaR) / w), 0, BCFG.lanes - 1);
       for (let v = 0; v < 2; v++) {
-        const opts = [0, 1, 2, 3].filter(i => Math.min(Math.abs(i - near), Math.abs(i + 1 - near)) <= 2 && i !== near && i + 1 !== near);
+        const opts = Array.from({ length: BCFG.lanes - 1 }, (_, i) => i).filter(i => Math.min(Math.abs(i - near), Math.abs(i + 1 - near)) <= 1 && i !== near && i + 1 !== near);
         const safe = opts[Math.floor(this.rng() * opts.length)];
         for (let i = 0; i < BCFG.lanes; i++) if (i !== safe && i !== safe + 1) {
           const s = (i + 0.5) * w - BCFG.arenaR, f = BCFG.arenaR;
@@ -217,11 +220,15 @@ export class BattleLogic {
 
   updateBoss(dt) {
     const b = this.boss, a = this.avatar; b.t += dt;
-    if (b.state === 'crisis') return this.updateCrisis(dt);
+    if (b.state === 'crisis') this.updateCrisis(dt); else this.moveBoss(dt, a);
+    const r = Math.hypot(b.x, b.z); if (r > 0 && r < BCFG.bossMinDist) { b.x *= BCFG.bossMinDist / r; b.z *= BCFG.bossMinDist / r; } // Boss 走直線橫越場地時，不能切到玩家面前
+  }
+  moveBoss(dt, a) {
+    const b = this.boss;
     if (this.knock) { const { from, to } = this.knock, k = 1 - (1 - Math.min(1, b.t / 0.35)) ** 3; b.x = from.x + (to.x - from.x) * k; b.z = from.z + (to.z - from.z) * k; if (k >= 1) this.knock = null; }
     if (b.state === 'idle') {
       const want = yawTo(b, a); b.yaw += angle(want - b.yaw) * Math.min(1, dt * 6); b.moving = false;
-      if (dist(b, a) > 1.6) { const x = b.x, z = b.z; b.x += Math.sin(want) * BCFG.bossSpeed[this.phase] * dt; b.z += Math.cos(want) * BCFG.bossSpeed[this.phase] * dt; this.keepBoss(b); b.moving = Math.hypot(b.x - x, b.z - z) > dt * 0.3; }
+      if (dist(b, a) > 2) { const x = b.x, z = b.z; b.x += Math.sin(want) * BCFG.bossSpeed[this.phase] * dt; b.z += Math.cos(want) * BCFG.bossSpeed[this.phase] * dt; this.keepBoss(b); b.moving = Math.hypot(b.x - x, b.z - z) > dt * 0.3; }
       if (b.t >= BCFG.gap[this.phase]) this.cast(this.choose());
     } else if (b.state === 'cast') {
       const M = MOVES[b.move];

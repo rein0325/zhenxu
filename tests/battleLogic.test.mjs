@@ -30,7 +30,7 @@ function bot(g, fight) {
   const soon = seen.some(h => h.shape !== 'ring' && h.age < h.warn && h.warn - h.age < 0.1 && hits(h.shape === 'lane' ? { ...h, shape: 'rect' } : h, a));
   if (ring) g.roll(-Math.sin(Math.atan2(a.x - ring.x, a.z - ring.z)), -Math.cos(Math.atan2(a.x - ring.x, a.z - ring.z)));
   else if (soon) g.roll(best.x, best.z);
-  else if (fight && low === 0 && !seen.length) { if (d < g.stats.range - 0.2) g.attack(); else best = { x: Math.sin(toBoss), z: Math.cos(toBoss) }; }
+  else if (fight && low === 0 && !seen.length) { if (d - BCFG.bossSize < g.stats.range - 0.2) g.attack(); else best = { x: Math.sin(toBoss), z: Math.cos(toBoss) }; }
   return best;
 }
 

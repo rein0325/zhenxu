@@ -4,7 +4,7 @@ import { BASE, ITEMS, SLOTS, DEFAULT, LIMIT, computeStats, cleanLoadout, describ
 import { BattleLogic, CRISIS } from '../src/logic/battleLogic.js';
 
 const all = Object.keys(SLOTS).reduce((l, s) => l.flatMap(o => Object.keys(ITEMS[s]).map(id => ({ ...o, [s]: id }))), [{}]);
-const game = (load, rng = () => 0.99) => new BattleLogic({ dir: { x: 0, z: -1 }, boss: { x: 0, z: -4.5 }, avatar: { x: 0, z: -3.4 }, stats: computeStats(load), rng });
+const game = (load, rng = () => 0.99) => new BattleLogic({ dir: { x: 0, z: -1 }, boss: { x: 0, z: -6 }, avatar: { x: 0, z: -4.9 }, stats: computeStats(load), rng });
 
 test('1024 種搭配的數值都合理', () => {
   assert.equal(all.length, 1024);

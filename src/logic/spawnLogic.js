@@ -5,8 +5,8 @@ export const CFG = {
   eyeHeight: 1.4,        // 手機離地高度（假設值）
   minDist: 5, maxDist: 12, // 台座可放置的距離
   maxTop: 5,             // 台座最高
-  stopDist: 3.0,         // Boss 停下的距離；實測 2 公尺時臉會出鏡
-  landMin: 3.8, landMax: 5,
+  stopDist: 4.2,         // Boss 停下的距離；太近時 3.4 公尺高的臉會出鏡
+  landMin: 4.6, landMax: 6,
   stalkSpeed: 0.9,       // 逼近速度（公尺/秒）
   leapArc: 0.5,
   feintAfter: 6,         // 對峙多久沒召喚，Boss 就揮一次威嚇攻擊
@@ -57,8 +57,8 @@ export class SpawnLogic {
 
   summon() {
     if (!this.canSummon) return false;
-    this.knockTo = Math.min(this.arenaDist, 5.9); // 擊退到戰場裡，離玩家遠一點才看得清楚地上的攻擊範圍
-    this.avatar = { dist: this.knockTo - 1.7, side: 0.55 };
+    this.knockTo = Math.min(this.arenaDist, 6.5); // 擊退到戰場裡，離玩家遠一點才看得清楚地上的攻擊範圍
+    this.avatar = { dist: this.knockTo - 1.7, side: 0.8 };
     this.go('arrive');
     return true;
   }

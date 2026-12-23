@@ -18,13 +18,12 @@ export function makeBattle({ scene, boss, avatar, fx }) {
   const G = {
     circle: flat(new THREE.CircleGeometry(1, 40)), rect: flat(new THREE.PlaneGeometry(1, 1)).translate(0, 0, 0.5),
     fan: flat(new THREE.RingGeometry(0.02, 1, 40, 1, -PI / 2 - MOVES.sweep.half, MOVES.sweep.half * 2)),
-    wave: new THREE.TorusGeometry(1, 0.07, 8, 64).rotateX(PI / 2), edge: flat(new THREE.RingGeometry(BCFG.arenaR - 0.04, BCFG.arenaR, 72)),
+    wave: new THREE.TorusGeometry(1, 0.07, 8, 64).rotateX(PI / 2),
     sword: blade(0.13, 1.5, 0.4).rotateX(PI), hilt: new THREE.BoxGeometry(0.42, 0.07, 0.12), soldier: soldierGeometry(),
   };
   G.swordHull = hull(G.sword, 0.014); G.soldierHull = hull(G.soldier, 0.012);
   const toon = c => new THREE.MeshToonMaterial({ color: c });
   const M = { bronze: toon(0x5f8f78), gold: toon(0xe0a93a), clay: toon(0xa98a72), ink: new THREE.MeshBasicMaterial({ color: 0x0c0a10, side: THREE.BackSide }), mercury: new THREE.MeshPhongMaterial({ color: 0xb9ccdb, specular: 0xffffff, shininess: 90, emissive: 0x33424f }) };
-  const edge = new THREE.Mesh(G.edge, new THREE.MeshBasicMaterial({ color: 0x4dffc0, transparent: true, opacity: 0.6, depthWrite: false })); edge.visible = false; scene.add(edge);
 
   // 揮擊的弧光：大小等於武器的攻擊距離，看得出打不打得到
   const trail = new THREE.Mesh(flat(new THREE.RingGeometry(0.6, 1, 32, 1, -PI / 2 - 1.05, 2.1)), new THREE.MeshBasicMaterial({ color: 0x9af2ff, transparent: true, depthWrite: false, side: THREE.DoubleSide })); trail.visible = false; scene.add(trail);
@@ -32,7 +31,7 @@ export function makeBattle({ scene, boss, avatar, fx }) {
     if (a.state === 'attack' && a.t >= S.hitAt && a.t - dt < S.hitAt) trailT = 0;
     trailT += dt * 6; trail.visible = trailT < 1; if (!trail.visible) return;
     const last = a.combo === S.combo.length - 1, thin = S.kind === 'spear' && !last ? 0.14 : 1;
-    trail.position.set(a.x, 0.95, a.z); trail.rotation.set(0, a.yaw, S.kind === 'spear' ? 0 : a.combo % 2 ? -0.35 : 0.35); trail.scale.set(S.range * thin, 1, S.range); trail.material.color.set(L.buff > 0 ? 0xffc94a : 0x9af2ff); trail.material.opacity = (1 - trailT) * (last ? 0.85 : 0.6);
+    trail.position.set(a.x, 0.85, a.z); trail.rotation.set(0, a.yaw, S.kind === 'spear' ? 0 : a.combo % 2 ? -0.35 : 0.35); trail.scale.set(S.range * thin, 1, S.range); trail.material.color.set(L.buff > 0 ? 0xffc94a : 0x9af2ff); trail.material.opacity = (1 - trailT) * (last ? 0.85 : 0.6);
   }
 
   function makeHazard(h) {
@@ -79,7 +78,7 @@ export function makeBattle({ scene, boss, avatar, fx }) {
       if (d.move === 'army') { fx.tone(70, 45, 0.9, 0.18, 'square'); fx.shake(0.35); }
     }
     if (n === 'swing') fx.tone(700, 300, 0.1, 0.06, 'triangle');
-    if (n === 'bossHit') { flash = 1; fx.number(b.x, 2.1, b.z, d.crit ? `${d.dmg}！` : d.dmg, d.crit); if (d.crit) fx.tone(1200, 500, 0.15, 0.12, 'triangle'); pop(b.x * 0.86 + a.x * 0.14, 1.2, b.z * 0.86 + a.z * 0.14, 0.4, HIT, true); fx.tone(260, 90, 0.12, 0.2, 'square'); }
+    if (n === 'bossHit') { flash = 1; fx.number(b.x, 2.8, b.z, d.crit ? `${d.dmg}！` : d.dmg, d.crit); if (d.crit) fx.tone(1200, 500, 0.15, 0.12, 'triangle'); pop(b.x * 0.8 + a.x * 0.2, 1.4, b.z * 0.8 + a.z * 0.2, 0.4, HIT, true); fx.tone(260, 90, 0.12, 0.2, 'square'); }
     if (n === 'hurt') { fx.shake(0.5); fx.tone(200, 60, 0.2, 0.25); fx.buzz(80); }
     if (n === 'phase') { say(d === 1 ? '第二階段　金人甦醒' : '最終階段　萬俑聽令', 2.4); fx.shake(0.8); fx.tone(130, 45, 1.4, 0.45); fx.buzz([200, 60, 200]); }
     if (n === 'stagger') say('始皇力竭，快攻擊！', 2.4);
@@ -88,7 +87,7 @@ export function makeBattle({ scene, boss, avatar, fx }) {
     if (n === 'dodged') { struckT = 0; verdict(`閃過了！魔力 +${MANA.dodge}`, true); fx.tone(1300, 700, 0.18, 0.2, 'triangle'); fx.buzz(40); }
     if (n === 'shield') { fx.tone(400, 900, 0.3, 0.15, 'sine'); }
     if (n === 'shielded') { struckT = 0; verdict('護盾擋下了！', true); fx.shake(0.4); fx.tone(900, 200, 0.35, 0.3, 'triangle'); fx.buzz(80); }
-    if (n === 'heal') { fx.number(a.x, 1.9, a.z, `+${d}`, false, 'heal'); pop(a.x, 0.05, a.z, 1, 0x5fcf7a); fx.tone(500, 1000, 0.35, 0.14, 'sine'); }
+    if (n === 'heal') { fx.number(a.x, 1.7, a.z, `+${d}`, false, 'heal'); pop(a.x, 0.05, a.z, 1, 0x5fcf7a); fx.tone(500, 1000, 0.35, 0.14, 'sine'); }
     if (n === 'empower') { pop(a.x, 0.05, a.z, 1, 0xffc94a); fx.tone(200, 800, 0.4, 0.16, 'triangle'); }
     if (n === 'bind') { say('始皇被定住了！'); pop(b.x, 0.05, b.z, 1.4, 0xb28cff); fx.shake(0.3); fx.tone(240, 120, 0.5, 0.2, 'square'); }
     if (n === 'playerHit') { struckT = 0; verdict(`−${d}`, false); fx.hurt(); fx.shake(1); fx.tone(160, 40, 0.4, 0.45, 'square'); fx.buzz(220); }
@@ -116,7 +115,7 @@ export function makeBattle({ scene, boss, avatar, fx }) {
   $('shield').addEventListener('pointerdown', live(() => L.shield())); $('resummon').addEventListener('pointerdown', live(() => L.resummon()));
   const skillBtns = Object.entries(SKILLS).map(([id, K]) => { const b = document.createElement('button'); b.append(K.name, Object.assign(document.createElement('small'), { textContent: K.cost })); b.setAttribute('aria-label', `${K.name}，消耗魔力 ${K.cost}`); b.addEventListener('pointerdown', live(() => L.use(id))); $('skills').append(b); return { id, b, small: b.lastChild }; });
   // 定身的光環、護盾的光罩
-  const bindRings = [0.5, 1.1, 1.7].map(y => { const m = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.035, 8, 40).rotateX(PI / 2), new THREE.MeshBasicMaterial({ color: 0xb28cff, transparent: true })); m.visible = false; m.position.y = y; scene.add(m); return m; });
+  const bindRings = [0.7, 1.5, 2.3].map(y => { const m = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.035, 8, 40).rotateX(PI / 2), new THREE.MeshBasicMaterial({ color: 0xb28cff, transparent: true })); m.visible = false; m.position.y = y; m.scale.setScalar(1.36); scene.add(m); return m; });
   function drawSupport(dt, t) {
     const p = L.player, c = L.crisis, A = c?.atk; verdictT += dt; $('guard').hidden = !c; $('crisisPad').hidden = !c; $('pad').hidden = !!c || L.over;
     $('mpNum').textContent = `${Math.floor(p.mana)}/${MANA.max}`; $('mp').style.transform = `scaleX(${p.mana / MANA.max})`;
@@ -172,11 +171,11 @@ export function makeBattle({ scene, boss, avatar, fx }) {
     start(spawn, stats) {
       clear(); const b = spawn.boss, av = spawn.avatar, d = spawn.dir;
       L = new BattleLogic({ dir: d, boss: { x: b.x, z: b.z }, avatar: { x: d.x * av.dist - d.z * av.side, z: d.z * av.dist + d.x * av.side }, stats, center: spawn.arenaDist, bossMax: spawn.pedestal.dist - 0.4, onEvent });
-      edge.position.set(L.center.x, 0.012, L.center.z); edge.visible = true; lunge = 0; struckT = verdictT = 9; $('hud').hidden = $('pad').hidden = false; avatar.root.rotation.order = 'YXZ';
+      lunge = 0; struckT = verdictT = 9; $('hud').hidden = $('pad').hidden = false; avatar.root.rotation.order = 'YXZ';
       $('ticks').replaceChildren(...BCFG.phaseAt.map(p => { const i = document.createElement('i'); i.style.left = `${p * 100}%`; return i; })); say('開戰！', 1.2);
     },
     stop() {
-      clear(); L = null; edge.visible = trail.visible = false; $('hud').hidden = $('pad').hidden = $('guard').hidden = $('crisisPad').hidden = true; for (const m of bindRings) m.visible = false; swipe = null; keys.clear(); boss.flash(0); boss.wheel.visible = true;
+      clear(); L = null; trail.visible = false; $('hud').hidden = $('pad').hidden = $('guard').hidden = $('crisisPad').hidden = true; for (const m of bindRings) m.visible = false; swipe = null; keys.clear(); boss.flash(0); boss.wheel.visible = true;
       for (const f of [boss, avatar]) { f.j.chest.rotation.y = 0; f.root.rotation.x = 0; }
     },
     update(dt, t, yaw, pose, stop) {
@@ -188,7 +187,7 @@ export function makeBattle({ scene, boss, avatar, fx }) {
       const fade = b.state === 'dead' ? clamp(1 - (b.t - 1) / 1.5, 0, 1) : 1;
       struckT += dt; { const A = L.crisis?.atk, want = b.state !== 'crisis' ? 0 : struckT < 0.25 || (A && A.warn - A.age < 0.12) ? 1.1 : 0; lunge += (want - lunge) * (1 - Math.exp(-(want ? 22 : 7) * dt)); } // 出招瞬間撲向鏡頭，只是畫面，不影響判定
       const near = lunge / (Math.hypot(b.x, b.z) || 1), bx = b.x * (1 - near), bz = b.z * (1 - near);
-      boss.root.visible = boss.shadow.visible = fade > 0.01; boss.setOpacity(fade); boss.root.position.set(bx, b.y - (b.state === 'dead' || b.state === 'stagger' ? 0.45 * clamp(b.t * 3, 0, 1) : 0), bz); boss.root.rotation.y = b.yaw;
+      boss.root.visible = boss.shadow.visible = fade > 0.01; boss.setOpacity(fade); boss.root.position.set(bx, b.y - (b.state === 'dead' || b.state === 'stagger' ? 0.6 * clamp(b.t * 3, 0, 1) : 0), bz); boss.root.rotation.y = b.yaw;
       boss.shadow.position.set(bx, 0.015, bz); boss.shadow.material.opacity = 0.45 * fade / (1 + b.y);
       const [bp, bt] = bossPose(t); pose(boss, dt, bp); twist(boss, bt, dt);
       boss.animate(dt, t, b.state === 'phase' ? 1 : L.phase * 0.25 + (b.state === 'cast' ? 0.4 : 0));
@@ -198,7 +197,7 @@ export function makeBattle({ scene, boss, avatar, fx }) {
       gait += a.pace * dt * 5.2; // 步伐依實際速度，腳才不會滑
       const S = L.stats, [ap, at] = avatarPose(a, S, t, gait), quick = a.state === 'attack' ? dt * 2.5 : dt, spin = a.state === 'roll' ? a.t / BCFG.roll.time * PI * 2 : a.state === 'down' ? -PI / 2 * clamp(a.t * 4, 0, 1) : 0;
       avatar.root.visible = avatar.shadow.visible = true; avatar.root.rotation.set(spin, a.yaw, 0);
-      const up = a.state === 'roll' ? 0.6 : 0.85, back = Math.sin(spin) * up; // 以身體中心翻轉
+      const up = a.state === 'roll' ? 0.53 : 0.75, back = Math.sin(spin) * up; // 以身體中心翻轉
       avatar.root.position.set(a.x - Math.sin(a.yaw) * back, a.state === 'down' ? 0.15 * clamp(a.t * 4, 0, 1) : a.state === 'roll' ? 0.6 * (1 - Math.cos(spin)) * 0.75 : 0, a.z - Math.cos(a.yaw) * back);
       if (a.state === 'down') avatar.root.position.set(a.x, 0.15, a.z);
       avatar.shadow.position.set(a.x, 0.015, a.z); pose(avatar, quick, ap); twist(avatar, at, quick); avatar.animate(dt, t, a.state === 'roll' ? 1 : a.moving ? a.pace / 2.6 : a.state === 'attack' ? 0.5 : 0.1, a.state !== 'roll' && a.state !== 'down'); drawTrail(a, S, dt);
