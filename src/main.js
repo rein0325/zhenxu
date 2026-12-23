@@ -9,6 +9,7 @@ import { makeBattle } from './view/battleView.js';
 import { BCFG } from './logic/battleLogic.js';
 import { MotionLogic, LeanLogic } from './logic/motion.js';
 import { makeAR } from './view/arView.js';
+import { locate, howFar, cleanVisited, LANDMARKS } from './logic/places.js';
 import { makeTitle } from './view/titleView.js';
 
 const $ = id => document.getElementById(id);
@@ -68,10 +69,25 @@ let lootAt = null, loseT = 0;
 function lose(L) { loseT = 1.8; $('loseText').textContent = `始皇剩下 ${Math.ceil(L.boss.hp / BCFG.bossHp * 100)}% 血量。裝備與素材都沒有損失。`; }
 $('loseAgain').onclick = () => logic.reset();
 $('loseGear').onclick = () => { logic.reset(); gear.open(); };
-function win(L) { lootAt = { t: 2.6, loot: store.win('qin', { deaths: L.deaths }) }; } // 贏的當下就存檔，演完倒地再顯示
+function win(L) { lootAt = { t: 2.6, loot: store.win('qin', { deaths: L.deaths }) }; if (place) saveVisit(place.id); }
+// ---- 地標打卡：定位只在手機上比對，不會傳出去 ----
+let place = null; // 現在所在的地標；不在任何地標附近是 null
+const visited = () => { try { return cleanVisited(JSON.parse(localStorage.getItem('argame.places'))); } catch { return []; } };
+const saveVisit = id => { try { localStorage.setItem('argame.places', JSON.stringify(cleanVisited([...visited(), id]))); } catch { /* 存不了就算了，不影響遊戲 */ } };
+$('where').onclick = () => {
+  const b = $('where'), tell = t => { b.textContent = t; };
+  if (!navigator.geolocation) return tell('這個瀏覽器不支援定位');
+  tell('尋找中……');
+  navigator.geolocation.getCurrentPosition(({ coords: c }) => {
+    const r = locate({ lat: c.latitude, lon: c.longitude, accuracy: c.accuracy }); place = r.at ? r.place : null;
+    const done = visited(), mark = done.includes(r.place.id) ? '（已鎮）' : '';
+    tell(r.weak ? '定位不夠準，到空曠處再按一次' : r.at ? `此地有墟：${r.place.name}${mark}` : `最近的墟：${r.place.name}${mark}，約 ${howFar(r.dist)}`);
+    if (new URLSearchParams(location.search).has('here')) b.textContent += `｜${c.latitude.toFixed(6)}, ${c.longitude.toFixed(6)}（±${Math.round(c.accuracy)}m）`;
+  }, x => tell(x.code === 1 ? '沒有定位權限，可以直接開始玩' : '找不到位置，再按一次試試'), { enableHighAccuracy: true, timeout: 15000, maximumAge: 10000 });
+}; // 贏的當下就存檔，演完倒地再顯示
 function showLoot({ plan, mats, perfect }) {
   const line = (cls, text) => { const e = document.createElement('p'); e.className = cls; e.textContent = text; return e; }, box = $('lootList'), it = plan && itemOf(plan);
-  box.replaceChildren(...(it ? [line('name', `圖紙：${it.name}`), line('', `${SLOTS[plan.split(':')[0]]}　${describe(it)}`)] : [line('', '這裡的圖紙已收齊，改為更多素材')]), ...Object.entries(mats).map(([m, n]) => line('mat', `${MATERIALS[m]} ×${n}`)), ...(perfect ? [line('ok', '分身沒有倒下，素材加量')] : []));
+  box.replaceChildren(...(place ? [line('ok', `已鎮壓 ${place.name}（${visited().length}/${LANDMARKS.length}）`)] : []), ...(it ? [line('name', `圖紙：${it.name}`), line('', `${SLOTS[plan.split(':')[0]]}　${describe(it)}`)] : [line('', '這裡的圖紙已收齊，改為更多素材')]), ...Object.entries(mats).map(([m, n]) => line('mat', `${MATERIALS[m]} ×${n}`)), ...(perfect ? [line('ok', '分身沒有倒下，素材加量')] : []));
   $('lootTitle').textContent = `擊敗${BOSSES.qin.name.split('・')[0]}！`; $('lootMake').hidden = !it; $('lootMake').onclick = () => { logic.reset(); gear.open(plan); };
   $('loot').hidden = false; document.body.classList.add('result'); tone(500, 1000, 0.5, 0.15, 'triangle');
 }
