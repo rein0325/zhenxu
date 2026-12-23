@@ -1,0 +1,11 @@
+{
+  "name": "zhenxu",
+  "version": "0.1.0",
+  "private": true,
+  "description": "鎮墟：萬古甦醒 — AR 古蹟 Boss 戰（網頁原型）",
+  "type": "module",
+  "scripts": {
+    "start": "python -m http.server 8123 --bind 127.0.0.1",
+    "test": "node --test"
+  }
+}

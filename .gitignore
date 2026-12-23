@@ -1,0 +1,9 @@
+# 企劃文件：不公開。要一起上傳就刪掉這一行
+/企劃/
+
+# 本機設定與暫存
+/.claude/
+node_modules/
+*.log
+.DS_Store
+Thumbs.db

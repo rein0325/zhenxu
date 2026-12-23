@@ -1,0 +1,26 @@
+<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Boss 檢視：始皇</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#59636b;touch-action:none}canvas{width:100%;height:100%;display:block}
+p{position:fixed;left:16px;bottom:12px;margin:0;color:#fff;font:15px "Microsoft JhengHei",system-ui,sans-serif;pointer-events:none}</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"}}</script></head>
+<body><canvas id="c"></canvas><p>拖曳旋轉，滾輪縮放</p>
+<script type="module">
+import * as THREE from 'three';
+import { makeQinBoss } from '../src/model/qinBoss.js';
+const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('c'), antialias: true }), scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(35, 1, 0.05, 50);
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); scene.background = new THREE.Color(0x59636b);
+scene.add(new THREE.HemisphereLight(0xffffff, 0x56504a, 2)); const sun = new THREE.DirectionalLight(0xfff2dd, 2.2); sun.position.set(3, 6, 4); scene.add(sun);
+const boss = makeQinBoss(scene, 2.5); boss.root.visible = boss.shadow.visible = true; boss.shadow.position.y = 0.005;
+// 對峙姿勢，與 main.js 相同
+boss.j.chest.rotation.x = 0.12; boss.j.head.rotation.x = 0.05; boss.j.arm[0].rotation.x = -0.35; boss.j.arm[1].rotation.x = 0.1; for (const e of boss.j.elbow) e.rotation.x = -0.35;
+const view = window.__view = { yaw: 0.35, dist: 5.6, y: 1.35, boss, renderer };
+let drag = null; addEventListener('pointerdown', e => { drag = e.clientX; }); addEventListener('pointerup', () => { drag = null; });
+addEventListener('pointermove', e => { if (drag === null) return; view.yaw -= (e.clientX - drag) * 0.01; drag = e.clientX; });
+addEventListener('wheel', e => { view.dist = Math.min(9, Math.max(1.5, view.dist * (1 + e.deltaY * 0.001))); if (view.dist < 3) view.y = 2; else view.y = 1.35; });
+let last = performance.now();
+renderer.setAnimationLoop(now => {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now; boss.animate(dt, now / 1000);
+  renderer.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix();
+  cam.position.set(Math.sin(view.yaw) * view.dist, view.y + 0.1, Math.cos(view.yaw) * view.dist); cam.lookAt(0, view.y, 0); renderer.render(scene, cam);
+});
+</script></body></html>

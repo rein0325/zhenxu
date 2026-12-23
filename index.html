@@ -1,0 +1,31 @@
+<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>鎮墟：萬古甦醒</title>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@900&amp;text=%E9%8E%AE%E5%A2%9F%E8%90%AC%E5%8F%A4%E7%94%A6%E9%86%92%E8%B9%9F%E5%B7%B2%E7%94%B1%E6%88%91%E4%B9%8B%EF%BC%8C%E3%80%82&amp;display=swap">
+<link rel="stylesheet" href="css/style.css">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"}}</script>
+</head><body>
+<video id="cam" playsinline muted autoplay hidden></video><canvas id="view"></canvas>
+<div id="dark"></div><div id="hit"></div><div id="cross" hidden></div><div id="arrow" hidden></div>
+<div id="hud" hidden>始皇・地宮之主<div class="hp"><b id="bossHp"></b><span id="ticks"></span></div><div id="me"><div>分身 <span id="meNum"></span><div class="hp"><b id="meHp"></b></div></div><div id="you">你 <span id="youNum"></span><div class="hp"><b id="youHp"></b></div></div><div>魔力 <span id="mpNum"></span><div class="hp"><b id="mp"></b></div></div></div></div>
+<div id="guard" hidden><div id="shieldFx" hidden></div><div id="crisisTip"></div><div id="cue" hidden><div id="cueRing"></div><div id="cueCore"><span id="cueIcon"></span><strong id="cueText"></strong></div></div><div id="verdict"></div></div>
+<div id="msg" role="status"></div><div id="log" hidden></div>
+<div id="crisisPad" hidden><button id="resummon">重新召喚<small id="resummonNote"></small></button><button id="shield">護盾<small id="shieldNote"></small></button></div>
+<div id="pad" hidden><div id="skills"></div><div id="stick" aria-label="移動"><div id="knob"></div></div><button id="dodge">翻滾</button><button id="atk">攻擊</button></div>
+<button id="menu" aria-label="選單">☰</button>
+<div id="bar" hidden><button id="resume">繼續戰鬥</button>
+  <button id="place">放在這裡</button><button id="summon" hidden>召喚分身（魔力 40）</button>
+  <button class="s" id="regear" hidden>更換裝備</button>
+  <div><button class="s" id="redo">重新擺放</button> <button class="s" id="dbg">數據</button></div>
+</div>
+<div id="intro"><h1 id="logo" aria-label="鎮墟"><b class="up" aria-hidden="true"><span>鎮墟</span></b><b class="low" aria-hidden="true"><span>鎮墟</span></b><i></i></h1><p id="sub">萬古甦醒</p>
+<p id="oath">古蹟已醒，由我鎮之。</p>
+<button id="goCam">用相機開始</button><div class="two"><button class="s" id="goGear">整備分身</button><button class="s" id="goSim">電腦模擬</button></div>
+<p id="err" role="alert"></p><p>離雕像 5 到 12 公尺，7 公尺以上最清楚。<br>請站在原地玩，不要邊看手機邊走。</p>
+<p class="keys">WASD 移動、J 攻擊、K 翻滾、1～3 支援技能<br>分身倒下時：A／D 閃避、J 護盾、R 重新召喚</p></div>
+<div id="loot" hidden role="dialog" aria-labelledby="lootTitle"><h2 id="lootTitle"></h2><div id="lootList"></div><button id="lootMake">製作這件裝備</button><button class="s" id="lootGear">整備分身</button><button class="s" id="lootAgain">再次挑戰</button></div>
+<div id="lose" hidden role="dialog" aria-labelledby="loseTitle"><h2 id="loseTitle">撤退，再挑戰</h2><p id="loseText"></p><button id="loseAgain">再次挑戰</button><button class="s" id="loseGear">整備分身</button></div>
+<div id="gear" hidden role="dialog" aria-label="整備分身"><canvas id="gearView" aria-label="分身預覽，左右拖曳可旋轉"></canvas>
+<div id="gearSide"><div id="gearStats"></div><div id="gearTabs"></div><div id="gearItems"></div><div id="gearUp"></div><button id="gearDone">完成</button></div></div>
+<script type="module" src="src/main.js"></script></body></html>
