@@ -57,6 +57,13 @@ function inkMaterial(U) {
   m.customProgramCacheKey = () => 'avatar-ink'; return m;
 }
 
+// 被始皇擋住時的發光輪廓：只畫在比較近的東西後面，用斜紋鏤空，看起來是半透明
+function ghostMaterial() {
+  const m = new THREE.MeshBasicMaterial({ color: 0x5fe8ff, transparent: true, depthWrite: false, depthFunc: THREE.GreaterDepth });
+  m.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', 'if (mod(gl_FragCoord.x + gl_FragCoord.y, 6.0) > 3.0) discard;\n#include <opaque_fragment>'); };
+  m.customProgramCacheKey = () => 'avatar-ghost'; return m;
+}
+
 // 骨頭在靜止時的位置，順序與 GLB 相同（tests/avatarModel.test.mjs 會核對）
 export const BONES = [
   ['body', null, 0, 0.53, 0], ['chest', 'body', 0, 0.595, 0], ['leg0', 'body', -0.04, 0.505, 0], ['leg1', 'body', 0.04, 0.505, 0],
@@ -91,7 +98,7 @@ export function makeAvatar(scene, height = 1.7) {
   const J = { body: fit('body', B.body), chest: fit('chest', B.chest), head: fit('head', B.head), hem: hem.map(h => fit('hem', h)), weapon: pair('weapon').map(b => fit('weapon', b)) }; for (const n of ['arm', 'elbow', 'leg', 'knee', 'foot']) J[n] = pair(n).map(b => fit(n, b));
 
   // ---- 模型：下載完才掛上去，骨架先能用 ----
-  const U = { uGlow: { value: new THREE.Color(1, 1, 1) }, uShine: { value: new THREE.Color() }, uLook: { value: Array.from({ length: 8 }, () => new THREE.Color()) } }, mat = toonMaterial(U), ink = inkMaterial(U), blocks = {};
+  const U = { uGlow: { value: new THREE.Color(1, 1, 1) }, uShine: { value: new THREE.Color() }, uLook: { value: Array.from({ length: 8 }, () => new THREE.Color()) } }, mat = toonMaterial(U), ink = inkMaterial(U), blocks = {}, ghosts = {}, ghostMat = ghostMaterial(); let hiddenBehind = false;
   const paint = next => { const c = { ...LOOK, ...next }; Object.keys(LOOK).forEach((k, i) => U.uLook.value[i + 1].set(c[k])); U.uShine.value.set(c.hair).lerp(new THREE.Color(1, 1, 1), 0.6); }; paint();
   const ready = load().then(({ scene: src }) => {
     const skeleton = new THREE.Skeleton(list, inverse);
@@ -102,7 +109,8 @@ export function makeAvatar(scene, height = 1.7) {
         for (let i = 0; i < ix.length; i += 3) if (W.getW(ix[i]) > 0) keep.push(ix[i], ix[i + 1], ix[i + 2]);
         const line = g.userData.line = new THREE.BufferGeometry(); for (const [k, a] of Object.entries(g.attributes)) line.setAttribute(k, a); line.setIndex(keep);
       }
-      blocks[name] = [[g, mat], [g.userData.line, ink]].map(([geo, m]) => { const mesh = new THREE.SkinnedMesh(geo, m); mesh.frustumCulled = false; rig.add(mesh); mesh.bind(skeleton, new THREE.Matrix4()); return mesh; });
+      blocks[name] = [[g, mat], [g.userData.line, ink]].map(([geo, m]) => { const mesh = new THREE.SkinnedMesh(geo, m); mesh.frustumCulled = false; rig.add(mesh); mesh.renderOrder = 2; mesh.bind(skeleton, new THREE.Matrix4()); return mesh; });
+      const gh = ghosts[name] = new THREE.SkinnedMesh(g, ghostMat); gh.frustumCulled = false; gh.renderOrder = 1; rig.add(gh); gh.bind(skeleton, new THREE.Matrix4()); // 先畫輪廓，再畫分身蓋上去
     });
     show();
   });
@@ -195,7 +203,7 @@ export function makeAvatar(scene, height = 1.7) {
   function show() { // 新模型的零件：本體一直都在，裝備看目前穿哪件；雙刀的左手要握拳
     for (const [name, meshes] of Object.entries(blocks)) {
       const cut = name.indexOf('_'), on = cut > 0 ? loadout[name.slice(0, cut)] === name.slice(cut + 1) : name === 'base' || name === (loadout.weapon === 'twin' ? 'fist' : 'palm');
-      for (const m of meshes) m.visible = on;
+      for (const m of meshes) m.visible = on; ghosts[name].visible = on && hiddenBehind;
     }
   }
   function equip(next) {
@@ -217,6 +225,7 @@ export function makeAvatar(scene, height = 1.7) {
     pieces(key) { const out = [...blocks[key.replace(':', '_')] ?? []]; for (const g of built.get(key) ?? []) g.traverse(o => { if (o.isMesh) out.push(o); }); return out; },
     root, j, shadow, equip, paint, ready, bones: B, blocks, get loadout() { return loadout; },
     get triangles() { let n = triangles; for (const [m] of Object.values(blocks)) if (m.visible) n += m.geometry.index.count / 3; return n; },
+    set behind(v) { if (v !== hiddenBehind) { hiddenBehind = v; show(); } }, // 是否被 Boss 擋在後面
     setOpacity(o) { for (const m of all) { m.opacity = o; m.depthWrite = o > 0.9; } },
     // 不由姿勢直接控制的部分：手臂張開、下襬避開腿、圍巾與馬尾飄動。wind 0～1 是移動的快慢；grounded：腳要不要貼地
     animate(dt, t, wind = 0, grounded = true) {

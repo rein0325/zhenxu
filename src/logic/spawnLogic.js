@@ -57,7 +57,7 @@ export class SpawnLogic {
 
   summon() {
     if (!this.canSummon) return false;
-    this.knockTo = Math.min(this.arenaDist, 6.5); // 擊退到戰場裡，離玩家遠一點才看得清楚地上的攻擊範圍
+    this.knockTo = Math.min(this.pedestal.dist - 0.5, 6.5); // 擊退到戰場裡，離玩家遠一點才看得清楚地上的攻擊範圍
     this.avatar = { dist: this.knockTo - 1.7, side: 0.8 };
     this.go('arrive');
     return true;
@@ -65,7 +65,9 @@ export class SpawnLogic {
 
   setPaused(v) { this.paused = v; }
 
-  get arenaDist() { return Math.min(this.pedestal.dist - 0.5, 6.5); } // 戰場中心離玩家的距離
+  // 沒有台座時後面沒有牆，只限制別遠到看不清楚
+  get limits() { const { dist, top } = this.pedestal; return top > 0 ? { bossMax: dist - 0.4, avatarMax: dist - 0.4 } : { bossMax: 9, avatarMax: 10.5 }; }
+  get arenaDist() { return this.pedestal.top > 0 ? Math.min(this.pedestal.dist - 0.5, 7) : 7; } // 戰場中心離玩家的距離
   get landDist() { return clamp(this.pedestal.dist * 0.65, CFG.landMin, CFG.landMax); }
   get progress() { const d = CFG.time[this.state]; return d ? clamp(this.t / d, 0, 1) : 0; }
   get boss() {

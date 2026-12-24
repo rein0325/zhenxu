@@ -36,13 +36,18 @@ button.s{background:#24292ddd;color:#fff;font-size:15px;min-height:44px;padding:
 #cue{position:absolute;left:50%;top:46%;width:140px;height:140px;margin:-70px;pointer-events:none;color:#fff}#cueRing,#cueCore{position:absolute;inset:0;border-radius:50%;border:5px solid #fff}#cueCore{display:flex;flex-direction:column;align-items:center;justify-content:center;background:#15181bb0}#cueCore strong{font-size:22px}#cueIcon{font-size:44px;line-height:1}#cueIcon:empty{display:none}#cue.any #cueRing{border-color:#5fd3ec}#cue.left #cueRing,#cue.right #cueRing{border-color:#ff8f7d}#cue.now #cueCore{border-color:#ffd45e;background:#8a6410e0}
 #verdict{position:absolute;left:0;right:0;top:28%;font-size:34px;font-weight:800;opacity:0;pointer-events:none}
 #hud:not([hidden])~#msg{top:calc(112px + env(safe-area-inset-top))}#hud>.hp{margin-right:56px}
-#stick{position:fixed;left:16px;bottom:calc(24px + env(safe-area-inset-bottom));width:124px;height:124px;border-radius:50%;background:#0006;border:2px solid #fff8;touch-action:none}
+#touch{position:fixed;inset:0;touch-action:none}.swipe #stick,.swipe #atk{display:none}
+#stick{pointer-events:none;position:fixed;left:16px;bottom:calc(24px + env(safe-area-inset-bottom));width:124px;height:124px;border-radius:50%;background:#0006;border:2px solid #fff8}
 #knob{position:absolute;inset:36px;border-radius:50%;background:#fffc;pointer-events:none}
 #pad button{position:fixed;padding:0;border-radius:50%;color:#fff;touch-action:none}
 #atk{right:16px;bottom:calc(24px + env(safe-area-inset-bottom));width:92px;height:92px;background:#c9302c}
 #skills{position:fixed;right:16px;bottom:calc(126px + env(safe-area-inset-bottom));display:flex;gap:8px}#pad #skills button{position:static;width:54px;height:54px;min-height:0;font-size:15px;line-height:1.15;background:#4b3f86}button small{display:block;font-size:12px;font-weight:700}#pad #skills .on{box-shadow:0 0 0 3px #ffc94a}#skills .off,#crisisPad .off{background:#353b45!important;color:#b4bcc6!important}
 #crisisPad button{position:fixed;color:#fff;touch-action:none;padding:0}#shield{right:16px;bottom:calc(24px + env(safe-area-inset-bottom));width:92px;height:92px;border-radius:50%;background:#24768a}#resummon{left:16px;bottom:calc(24px + env(safe-area-inset-bottom));width:150px;height:72px;background:#6a55c4}#resummon:not(.off){box-shadow:0 0 0 3px #ffd45e}#shieldFx{position:absolute;inset:0;box-shadow:inset 0 0 70px 12px #5fd3ec;pointer-events:none}
 #dodge{right:116px;bottom:calc(20px + env(safe-area-inset-bottom));width:68px;height:68px;font-size:16px;background:#24768a}
+#pad #dodge.wait{opacity:.45}
+#control{display:none}.fight #control{display:block}
+/* 滑動操控：整個畫面都能點、能滑，只留支援技能；左下的閃避亮著才有無敵，按下去是往後閃 */
+.swipe #skills{bottom:calc(24px + env(safe-area-inset-bottom))}.swipe #pad #skills button{width:62px;height:62px}.swipe #pad #dodge{right:auto;left:16px;bottom:calc(24px + env(safe-area-inset-bottom));width:62px;height:62px;min-height:0;font-size:14px;background:#24768acc;box-shadow:0 0 0 3px #5fd3ec}.swipe #pad #dodge.wait{background:#353b45cc;color:#b4bcc6;box-shadow:none;opacity:1}
 #menu{display:none;position:fixed;right:16px;top:calc(14px + env(safe-area-inset-top));min-height:0;width:44px;height:44px;padding:0;background:#15181bcc;color:#fff;font-size:20px}#resume{display:none}
 .fight #menu{display:block}.fight #bar{display:none}.fight.menu #bar{display:flex;inset:0;margin:auto;width:min(280px,calc(100% - 32px));height:fit-content;padding:20px;border-radius:8px;background:#15181bf2;align-items:stretch}.menu #resume{display:block}.fight #bar>div{display:flex;flex-direction:column;gap:12px}
 .result #hud,.result #msg,.result #bar,.result #menu,.result #log,.result #arrow{display:none}

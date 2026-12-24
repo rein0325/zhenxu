@@ -27,7 +27,7 @@ export function makeBattle({ scene, boss, avatar, fx }) {
   const M = { bronze: toon(0x5f8f78), gold: toon(0xe0a93a), clay: toon(0xa98a72), ink: new THREE.MeshBasicMaterial({ color: 0x0c0a10, side: THREE.BackSide }), mercury: new THREE.MeshPhongMaterial({ color: 0xb9ccdb, specular: 0xffffff, shininess: 90, emissive: 0x33424f }) };
 
   // 揮擊的弧光：大小等於武器的攻擊距離，看得出打不打得到
-  const trail = new THREE.Mesh(flat(new THREE.RingGeometry(0.6, 1, 32, 1, -PI / 2 - 1.05, 2.1)), new THREE.MeshBasicMaterial({ color: 0x9af2ff, transparent: true, depthWrite: false, side: THREE.DoubleSide })); trail.visible = false; trail.rotation.order = 'YXZ'; scene.add(trail);
+  const trail = new THREE.Mesh(flat(new THREE.RingGeometry(0.6, 1, 32, 1, -PI / 2 - 1.05, 2.1)), new THREE.MeshBasicMaterial({ color: 0x9af2ff, transparent: true, depthWrite: false, side: THREE.DoubleSide })); trail.visible = false; trail.renderOrder = 3; trail.rotation.order = 'YXZ'; scene.add(trail);
   // 弧光常常落在始皇身體裡面：比深度時當作近一公尺，就會蓋過始皇，但還是在分身後面
   trail.material.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
     vec4 nearer = projectionMatrix * vec4(mvPosition.xy, min(mvPosition.z + 1.0, -0.2), 1.0); gl_Position.z = nearer.z / nearer.w * gl_Position.w;`); };
@@ -67,7 +67,7 @@ export function makeBattle({ scene, boss, avatar, fx }) {
   const drop = v => { scene.remove(v.g); v.base.material.dispose(); v.fill.material.dispose(); };
 
   // ---- 特效：短暫擴散的光圈（命中、落地）----
-  const pops = Array.from({ length: 10 }, () => { const m = new THREE.Mesh(G.circle, new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, opacity: 0 })); m.visible = false; scene.add(m); return { m, t: 1, r: 1 }; }); let popI = 0;
+  const pops = Array.from({ length: 10 }, () => { const m = new THREE.Mesh(G.circle, new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, opacity: 0 })); m.visible = false; m.renderOrder = 3; scene.add(m); return { m, t: 1, r: 1 }; }); let popI = 0;
   const pop = (x, y, z, r, c, face) => { const o = pops[popI++ % pops.length]; o.t = 0; o.r = r; o.m.position.set(x, y, z); o.m.rotation.set(face ? PI / 2 : 0, 0, 0); o.m.material.color.set(c); };
   const say = (s, t = 1.6) => { banner = s; bannerT = t; };
 
@@ -81,6 +81,7 @@ export function makeBattle({ scene, boss, avatar, fx }) {
       if (d.move === 'mercury') { fx.tone(60, 240, 0.8, 0.25, 'sine'); fx.shake(0.3); }
       if (d.move === 'army') { fx.tone(70, 45, 0.9, 0.18, 'square'); fx.shake(0.35); }
     }
+    if (n === 'perfect') { slow = 0.3; fx.number(a.x, 1.9, a.z, '完美閃避！', true); pop(a.x, 0.05, a.z, 1.3, 0x5fd3ec); fx.tone(700, 1600, 0.25, 0.18, 'triangle'); fx.buzz(50); }
     if (n === 'swing') fx.tone(700, 300, 0.1, 0.06, 'triangle');
     if (n === 'bossHit') { flash = 1; fx.number(b.x, 2.8, b.z, d.crit ? `${d.dmg}！` : d.dmg, d.crit); if (d.crit) fx.tone(1200, 500, 0.15, 0.12, 'triangle'); pop(b.x * 0.8 + a.x * 0.2, 1.4, b.z * 0.8 + a.z * 0.2, 0.4, HIT, true); fx.tone(260, 90, 0.12, 0.2, 'square'); }
     if (n === 'hurt') { fx.shake(0.5); fx.tone(200, 60, 0.2, 0.25); fx.buzz(80); }
@@ -102,13 +103,25 @@ export function makeBattle({ scene, boss, avatar, fx }) {
   }
 
   // ---- 輸入 ----
-  const stick = $('stick'), knob = $('knob'); let sid = null;
-  const moveStick = e => { const r = stick.getBoundingClientRect(), R = r.width / 2; let x = (e.clientX - r.left - R) / R, y = (e.clientY - r.top - R) / R; const d = Math.hypot(x, y); if (d > 1) { x /= d; y /= d; } input = { x, y: -y }; knob.style.transform = `translate(${x * R * 0.6}px,${y * R * 0.6}px)`; };
-  const endStick = e => { if (e.pointerId !== sid) return; sid = null; input = { x: 0, y: 0 }; knob.style.transform = ''; };
-  stick.addEventListener('pointerdown', e => { sid = e.pointerId; stick.setPointerCapture(sid); moveStick(e); });
-  stick.addEventListener('pointermove', e => { if (e.pointerId === sid) moveStick(e); });
-  stick.addEventListener('pointerup', endStick); stick.addEventListener('pointercancel', endStick);
-  const release = () => { sid = null; input = { x: 0, y: 0 }; knob.style.transform = ''; keys.clear(); }; // 危機開始時搖桿會藏起來，手指放開的事件收不到
+  // 兩種操控。swipe：點一下攻擊（按住連續攻擊），往任意方向滑就往那邊閃。stick：左半邊按哪裡，搖桿就出現在哪裡，右下是按鈕
+  const TAP = 28, HOLD = 0.22; // 手指移動超過幾像素算滑動；按住超過幾秒算連續攻擊
+  const stick = $('stick'), knob = $('knob'), touch = $('touch'), fingers = new Map(); let sid = null, mode = 'swipe', home = null, slow = 0;
+  const moveStick = e => { const R = 62; let x = (e.clientX - home.x) / R, y = (e.clientY - home.y) / R; const d = Math.hypot(x, y); if (d > 1) { x /= d; y /= d; } input = { x, y: -y }; knob.style.transform = `translate(${x * R * 0.6}px,${y * R * 0.6}px)`; };
+  const dropStick = () => { sid = null; home = null; input = { x: 0, y: 0 }; knob.style.transform = stick.style.left = stick.style.top = stick.style.bottom = ''; };
+  const flick = (dx, dy) => { const d = Math.hypot(dx, dy) || 1, w = toWorld(dx / d, -dy / d); L?.step(w.x, w.z); };
+  touch.addEventListener('pointerdown', e => {
+    if (!L || paused) return; touch.setPointerCapture(e.pointerId);
+    if (mode === 'swipe') { fingers.set(e.pointerId, { x: e.clientX, y: e.clientY, t: 0, done: false }); return; }
+    if (sid !== null || e.clientX > innerWidth / 2) return; sid = e.pointerId;
+    home = { x: clamp(e.clientX, 70, innerWidth - 70), y: clamp(e.clientY, 70, innerHeight - 70) }; Object.assign(stick.style, { left: `${home.x - 64}px`, top: `${home.y - 64}px`, bottom: 'auto' }); moveStick(e);
+  });
+  touch.addEventListener('pointermove', e => {
+    if (e.pointerId === sid) return moveStick(e); const f = fingers.get(e.pointerId); if (!f || f.done) return;
+    const dx = e.clientX - f.x, dy = e.clientY - f.y; if (Math.hypot(dx, dy) >= TAP) { f.done = true; if (!paused) flick(dx, dy); }
+  });
+  touch.addEventListener('pointerup', e => { if (e.pointerId === sid) dropStick(); const f = fingers.get(e.pointerId); fingers.delete(e.pointerId); if (f && !f.done && f.t < HOLD && !paused) attack(); });
+  touch.addEventListener('pointercancel', e => { if (e.pointerId === sid) dropStick(); fingers.delete(e.pointerId); });
+  const release = () => { dropStick(); fingers.clear(); keys.clear(); }; // 危機開始時操作區會藏起來，手指放開的事件收不到
 
   // 本體危機：閃避由動作感測器觸發（見 motion.js）；沒有感測器時，在畫面上左右滑
   let swipe = null, verdictT = 9; const verdict = (text, good) => { $('verdict').textContent = text; $('verdict').className = good ? 'up' : 'down'; verdictT = 0; };
@@ -133,9 +146,10 @@ export function makeBattle({ scene, boss, avatar, fx }) {
     $('cueRing').style.transform = `scale(${1 + 1.1 * clamp(1 - A.age / A.warn, 0, 1)})`;
   }
   let viewYaw = 0;
+  const toWorld = (x, y) => { const s = Math.sin(viewYaw), c = Math.cos(viewYaw); return { x: x * c - y * s, z: -x * s - y * c }; };
   const world = () => { // 搖桿「上」＝鏡頭前方
     const x = clamp(input.x + (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0), -1, 1), y = clamp(input.y + (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0), -1, 1);
-    const s = Math.sin(viewYaw), c = Math.cos(viewYaw); return { x: x * c - y * s, z: -x * s - y * c };
+    return toWorld(x, y);
   };
   const attack = () => L?.attack(), roll = () => { const w = world(); L?.roll(w.x, w.z); };
   $('atk').addEventListener('pointerdown', attack); $('dodge').addEventListener('pointerdown', roll);
@@ -146,19 +160,20 @@ export function makeBattle({ scene, boss, avatar, fx }) {
 
   function clear() { for (const v of views.values()) drop(v); views.clear(); for (const o of pops) { o.t = 1; o.m.visible = false; } }
   return {
-    get logic() { return L; }, dodge, set motion(v) { motion = v; },
+    get logic() { return L; }, dodge, set motion(v) { motion = v; }, get mode() { return mode; },
+    set mode(m) { mode = m; release(); document.body.classList.toggle('swipe', m === 'swipe'); $('dodge').textContent = m === 'swipe' ? '閃避' : '翻滾'; },
     start(spawn, stats) {
       clear(); const b = spawn.boss, av = spawn.avatar, d = spawn.dir;
-      L = new BattleLogic({ dir: d, boss: { x: b.x, z: b.z }, avatar: { x: d.x * av.dist - d.z * av.side, z: d.z * av.dist + d.x * av.side }, stats, center: spawn.arenaDist, bossMax: spawn.pedestal.dist - 0.4, onEvent });
+      L = new BattleLogic({ dir: d, boss: { x: b.x, z: b.z }, avatar: { x: d.x * av.dist - d.z * av.side, z: d.z * av.dist + d.x * av.side }, stats, center: spawn.arenaDist, ...spawn.limits, onEvent });
       lunge = 0; struckT = verdictT = 9; $('hud').hidden = $('pad').hidden = false; avatar.root.rotation.order = 'YXZ';
-      $('ticks').replaceChildren(...BCFG.phaseAt.map(p => { const i = document.createElement('i'); i.style.left = `${p * 100}%`; return i; })); say('開戰！', 1.2);
+      $('ticks').replaceChildren(...BCFG.phaseAt.map(p => { const i = document.createElement('i'); i.style.left = `${p * 100}%`; return i; })); say(mode === 'swipe' ? '點一下攻擊，滑動閃避' : '開戰！', mode === 'swipe' ? 3 : 1.2); slow = 0; release();
     },
     stop() {
-      clear(); L = null; trail.visible = false; $('hud').hidden = $('pad').hidden = $('guard').hidden = $('crisisPad').hidden = true; for (const m of bindRings) m.visible = false; swipe = null; keys.clear(); boss.flash(0); boss.wheel.visible = true;
+      clear(); L = null; trail.visible = false; $('hud').hidden = $('pad').hidden = $('guard').hidden = $('crisisPad').hidden = true; avatar.behind = false; for (const m of bindRings) m.visible = false; swipe = null; keys.clear(); boss.flash(0); boss.wheel.visible = true;
       for (const f of [boss, avatar]) { f.j.chest.rotation.y = 0; f.root.rotation.x = 0; }
     },
     update(dt, t, yaw, pose, stop) {
-      viewYaw = yaw; paused = stop; if (!paused) L.update(dt, world());
+      viewYaw = yaw; paused = stop; if (paused) fingers.clear(); else { for (const f of fingers.values()) if (!f.done && (f.t += dt) >= HOLD) L.attack(); if (slow > 0) { slow -= dt; dt *= 0.3; } L.update(dt, world()); } // 完美閃避的瞬間放慢
       const b = L.boss, a = L.avatar;
       for (const h of L.hazards) { if (!views.has(h.id)) views.set(h.id, makeHazard(h)); drawHazard(h, views.get(h.id), t); }
       const alive = new Set(L.hazards.map(h => h.id)); for (const [id, v] of views) if (!alive.has(id)) { drop(v); views.delete(id); }
@@ -174,7 +189,7 @@ export function makeBattle({ scene, boss, avatar, fx }) {
       flash = Math.max(0, flash - dt * 7); boss.flash(flash);
 
       gait += a.pace * dt * 5.2; // 步伐依實際速度，腳才不會滑
-      const S = L.stats, [ap, at] = avatarPose(a, S, t, gait), quick = a.state === 'attack' ? dt * 2.5 : dt, spin = a.state === 'roll' ? a.t / BCFG.roll.time * PI * 2 : a.state === 'down' ? -PI / 2 * clamp(a.t * 4, 0, 1) : 0;
+      const S = L.stats, [ap, at] = avatarPose(a, S, t, gait), quick = a.state === 'attack' && !(a.rush > 0 && a.pace) ? dt * 2.5 : dt, spin = a.state === 'roll' ? a.t / BCFG.roll.time * PI * 2 : a.state === 'down' ? -PI / 2 * clamp(a.t * 4, 0, 1) : 0;
       avatar.root.visible = avatar.shadow.visible = true; avatar.root.rotation.set(spin, a.yaw, 0);
       const up = a.state === 'roll' ? 0.53 : 0.75, back = Math.sin(spin) * up; // 以身體中心翻轉
       avatar.root.position.set(a.x - Math.sin(a.yaw) * back, a.state === 'down' ? 0.15 * clamp(a.t * 4, 0, 1) : a.state === 'roll' ? 0.6 * (1 - Math.cos(spin)) * 0.75 : 0, a.z - Math.cos(a.yaw) * back);
@@ -182,9 +197,10 @@ export function makeBattle({ scene, boss, avatar, fx }) {
       avatar.shadow.position.set(a.x, 0.015, a.z); pose(avatar, quick, ap); twist(avatar, at, quick); avatar.animate(dt, t, a.state === 'roll' ? 1 : a.moving ? a.pace / 2.6 : a.state === 'attack' ? 0.5 : 0.1, a.state !== 'roll' && a.state !== 'down'); drawTrail(a, S, dt);
       avatar.setOpacity(a.state === 'down' ? 0.5 : a.safe > 0 && a.state !== 'roll' && Math.sin(t * 40) > 0 ? 0.4 : 1);
 
+      { const r = Math.hypot(b.x, b.z) || 1, deep = (a.x * b.x + a.z * b.z) / r, side = Math.abs(a.x * b.z - a.z * b.x) / r; avatar.behind = deep > r && side / deep * r < 1.6 && b.state !== 'dead'; }
       for (const o of pops) { o.t += dt * 5; o.m.visible = o.t < 1; if (o.m.visible) { o.m.scale.setScalar(o.r * (0.3 + o.t * 0.7)); o.m.material.opacity = (1 - o.t) * 0.8; } }
       drawSupport(dt, t); bannerT -= dt;
-      $('bossHp').style.transform = `scaleX(${b.hp / BCFG.bossHp})`; $('meHp').style.transform = `scaleX(${a.hp / S.hp})`; $('meNum').textContent = `${a.hp}/${S.hp}`; $('youHp').style.transform = `scaleX(${L.player.hp / CRISIS.hp})`; $('youNum').textContent = `${L.player.hp}/${CRISIS.hp}`; $('dodge').style.opacity = a.rollCd > 0 ? 0.45 : 1;
+      $('bossHp').style.transform = `scaleX(${b.hp / BCFG.bossHp})`; $('meHp').style.transform = `scaleX(${a.hp / S.hp})`; $('meNum').textContent = `${a.hp}/${S.hp}`; $('youHp').style.transform = `scaleX(${L.player.hp / CRISIS.hp})`; $('youNum').textContent = `${L.player.hp}/${CRISIS.hp}`; $('dodge').classList.toggle('wait', a.rollCd > 0);
       if (L.lost) return '先撤退！'; if (L.over) return '始皇・地宮之主 已被擊敗！';
       if (L.crisis && a.t > CRISIS.intro) return L.canResummon ? '魔力足夠，快重新召喚！' : '閃開攻擊，存魔力召喚分身';
       return bannerT > 0 ? banner : '';

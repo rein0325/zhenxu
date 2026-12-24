@@ -5,7 +5,7 @@ import { BattleLogic, BCFG, CRISIS, MANA, SKILLS, MOVES, hits } from '../src/log
 
 const DT = 1 / 60;
 const seeded = s => () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-const make = (seed = 1, o = {}) => { const log = []; const g = new BattleLogic({ dir: { x: 0, z: -1 }, boss: { x: 0, z: -4.5 }, avatar: { x: 0.5, z: -2.8 }, rng: seeded(seed), onEvent: (n, d) => log.push([n, d]), ...o }); return { g, log }; };
+const make = (seed = 1, o = {}) => { const log = []; const g = new BattleLogic({ dir: { x: 0, z: -1 }, boss: { x: 0, z: -5.5 }, avatar: { x: 0.5, z: -3.8 }, rng: seeded(seed), onEvent: (n, d) => log.push([n, d]), ...o }); return { g, log }; };
 
 // 危機時的玩家：每招有 skill 的機率在命中前 0.3 秒往對的方向閃；能召喚就召喚
 function defend(g, skill, R, back = true) { const A = g.crisis?.atk; if (back) g.resummon(); if (!A || !g.crisis || A.warn - A.age > 0.3) return; if (A.plan === undefined) A.plan = R() < skill; if (A.plan && !A.used) A.used = g.dodge(A.kind === 'any' ? 'left' : A.kind); }
@@ -30,8 +30,23 @@ function bot(g, fight) {
   const soon = seen.some(h => h.shape !== 'ring' && h.age < h.warn && h.warn - h.age < 0.1 && hits(h.shape === 'lane' ? { ...h, shape: 'rect' } : h, a));
   if (ring) g.roll(-Math.sin(Math.atan2(a.x - ring.x, a.z - ring.z)), -Math.cos(Math.atan2(a.x - ring.x, a.z - ring.z)));
   else if (soon) g.roll(best.x, best.z);
-  else if (fight && low === 0 && !seen.length) { if (d - BCFG.bossSize < g.stats.range - 0.2) g.attack(); else best = { x: Math.sin(toBoss), z: Math.cos(toBoss) }; }
+  else if (fight && low === 0 && !seen.length) { if (d - BCFG.bossSize < g.stats.range + 1) g.attack(); else best = { x: Math.sin(toBoss), z: Math.cos(toBoss) }; }
   return best;
+}
+
+// 只用「點」和「滑」的玩家：命中前 lead 秒內才滑，往八個方向裡最安全的滑；沒事就一直點
+const risky = (g, p, soon) => g.hazards.filter(h => h.age > 0.3 && h.shape !== 'ring' && h.warn - h.age < soon).reduce((n, h) => n + (hits(h.shape === 'lane' ? { ...h, shape: 'rect' } : h, p) ? 1 : 0), 0);
+function swiper(g, R, { early = 0.35, blind = 0, fight = true } = {}) {
+  const a = g.avatar, b = g.boss; if (a.state === 'down') return;
+  for (const h of g.hazards) h.plan ??= R() < blind ? -1 : 0.03 + R() * (early - 0.03);
+  const now = g.hazards.some(h => h.plan > 0 && h.age > 0.3 && (h.shape === 'ring' ? h.age > h.warn && (q => q > 0 && q < h.plan * h.speed + h.width)(Math.hypot(a.x - h.x, a.z - h.z) - (h.age - h.warn) * h.speed) && !h.landed : h.age < h.warn + h.active && h.warn - h.age < h.plan && hits(h.shape === 'lane' ? { ...h, shape: 'rect' } : h, a)));
+  const wave = g.hazards.find(h => h.shape === 'ring' && h.plan > 0 && !h.landed && (q => q > 0 && q < h.plan * h.speed + h.width)(Math.hypot(a.x - h.x, a.z - h.z) - (h.age - h.warn) * h.speed));
+  if (now && wave && a.state !== 'roll') g.step(wave.x - a.x, wave.z - a.z); // 水銀要迎著跳過去
+  else if (now && a.state !== 'roll') {
+    let best = null, low = 1e9; const to = Math.atan2(b.x - a.x, b.z - a.z);
+    for (let i = 0; i < 8; i++) { const y = to + i * Math.PI / 4, t = { x: Math.sin(y), z: Math.cos(y) }, sim = Object.assign(Object.create(BattleLogic.prototype), g, { avatar: { ...a, rollCd: 1 }, onEvent() {}, hazards: [] }); sim.step(t.x, t.z); for (let k = 0; k < 28; k++) sim.updateAvatar(DT, { x: 0, z: 0 }); const r = risky(g, sim.avatar, 9) + (i === 0 ? 0.2 : 0) + R() * 0.1; if (r < low) { low = r; best = t; } }
+    g.step(best.x, best.z);
+  } else if (fight && !now && !risky(g, a, 0.6)) g.attack();
 }
 
 test('每一招都躲得掉：反應 0.3 秒的玩家在各種站位下幾乎不受傷', () => {
@@ -123,7 +138,7 @@ test('支援技能：扣魔力、效果正確，不能用時不扣', () => {
   g.avatar.hp = 50; assert.ok(g.use('heal')); assert.equal(g.avatar.hp, 80); assert.equal(p.mana, 30); assert.equal(g.use('heal'), false);
   assert.equal(g.use('bind'), false); p.mana = 100; g.cast('sweep'); assert.ok(g.use('bind')); assert.equal(g.hazards.length, 0); const at = { x: g.boss.x, z: g.boss.z }; for (let t = 0; t < SKILLS.bind.time - 0.05; t += DT) g.update(DT); assert.equal(g.boss.state, 'bound'); assert.deepEqual({ x: g.boss.x, z: g.boss.z }, at); for (let i = 0; i < 6; i++) g.update(DT); assert.equal(g.boss.state, 'idle');
   p.mana = 100; g.cds.bind = 0; for (const s of ['phase', 'stagger', 'bound']) { g.setBoss(s, 2); assert.equal(g.use('bind'), false); } g.setBoss('cast', 1, 'leap'); g.boss.y = 1; assert.equal(g.use('bind'), false);
-  const hit = buff => { const { g } = make(1, { rng: () => 0.99, avatar: { x: 0, z: -3.4 } }); g.updateBoss = () => {}; if (buff) assert.ok(g.use('empower')); g.attack(); for (let i = 0; i < 30; i++) g.update(DT); return BCFG.bossHp - g.boss.hp; }; assert.equal(hit(false), 10); assert.equal(hit(true), 13);
+  const hit = buff => { const { g } = make(1, { rng: () => 0.99, avatar: { x: 0, z: -4.4 } }); g.updateBoss = () => {}; if (buff) assert.ok(g.use('empower')); g.attack(); for (let i = 0; i < 30; i++) g.update(DT); return BCFG.bossHp - g.boss.hp; }; assert.equal(hit(false), 10); assert.equal(hit(true), 13);
   g.avatar.hp = 1; g.avatar.safe = 0; g.hurtAvatar({ dmg: 9 }); p.mana = 100; for (const k of Object.keys(SKILLS)) assert.equal(g.use(k), false);
 });
 test('不用技能也打得贏；會用技能的比較快、分身比較少倒下', () => {
@@ -139,5 +154,34 @@ test('分身回來時把 Boss 擊退回戰場；Boss 不會走進台座', () => 
     for (let i = 0; i < 60 * 6.1; i++) g.update(DT); assert.ok(Math.abs(Math.hypot(g.boss.x, g.boss.z) - BCFG.bossMinDist) < 0.01); assert.ok(g.resummon()); const near = () => Math.hypot(g.boss.x - g.avatar.x, g.boss.z - g.avatar.z);
     for (let i = 0; i < 30; i++) g.update(DT); assert.equal(g.boss.state, 'stagger'); assert.ok(Math.hypot(g.boss.x - g.center.x, g.boss.z - g.center.z) <= BCFG.bossR + 0.01); assert.ok(near() < 1.6, `${near()}`);
     g.phase = 2; for (let i = 0; i < 60 * 40; i++) { g.update(DT, { x: Math.sin(i / 50), z: Math.cos(i / 37) }); if (!g.crisis) assert.ok(Math.hypot(g.boss.x, g.boss.z) <= ped - 0.4 + 1e-6 || g.boss.state === 'stagger'); g.resummon(); } }
+});
+test('滑動操控：只用點和滑，每一招都躲得掉；整場打得完，三種武器差不多', () => {
+  for (const name of Object.keys(MOVES)) {
+    let hit = 0; const N = 120;
+    for (let s = 0; s < N; s++) { const R = seeded(s + 99), an = R() * 6.28, r = R() * 2.4, { g } = make(s, { avatar: { x: Math.cos(an) * r, z: -5 + Math.sin(an) * r } }); g.phase = 2; g.cast(name); g.hurtBoss = () => {}; while (g.boss.state === 'cast' || g.hazards.length) { if (g.boss.state !== 'cast') g.boss.t = 0; swiper(g, R, { fight: false }); g.update(DT); } if (g.avatar.hp < g.stats.hp || g.deaths) hit++; }
+    console.log(`  滑動・${MOVES[name].name}：${N} 次中被打到 ${hit} 次`); assert.ok(hit / N <= 0.2, `${name} ${hit}/${N}`);
+  }
+  const mid = [];
+  for (const weapon of ['sword', 'twin', 'spear']) for (const blind of [0, 0.35]) {
+    const T = []; let deaths = 0, lost = 0, perfect = 0;
+    for (let s = 0; s < 16; s++) { const { g, log } = make(s, { stats: computeStats({ weapon }) }), R = seeded(s + 31); while (!g.over && g.time < 400) { defend(g, 0.75, R); swiper(g, R, { blind }); g.update(DT); } assert.ok(g.over); if (g.lost) lost++; else T.push(g.time); deaths += g.deaths; perfect += log.filter(e => e[0] === 'perfect').length; }
+    T.sort((a, b) => a - b); if (!blind) mid.push(T[T.length >> 1]); console.log(`  滑動・${weapon}・漏看 ${blind * 100}%：中位數 ${T[T.length >> 1]?.toFixed(0)} 秒，每場倒下 ${(deaths / 16).toFixed(1)}、完美閃避 ${(perfect / 16).toFixed(1)}，輸 ${lost}／16`); assert.ok(lost <= 4);
+  }
+  assert.ok(Math.max(...mid) / Math.min(...mid) < 1.35);
+});
+test('不會被始皇的身體卡住：正面走過去會滑開，往牠滑會穿到背後，側滑會繞著牠', () => {
+  const still = (at, o) => { const { g } = make(1, { avatar: at, ...o }); g.moveBoss = () => {}; return g; }, far = g => Math.hypot(g.avatar.x - g.boss.x, g.avatar.z - g.boss.z);
+  for (const bz of [-5.5, -7, -9]) { const g = still({ x: 0, z: bz + 1.6 }, { boss: { x: 0, z: bz }, center: 7, bossMax: 9, avatarMax: 10.5 }); let moved = 0; for (let i = 0; i < 240; i++) { const p = { ...g.avatar }; g.update(DT, { x: 0, z: -1 }); moved = Math.max(moved, bz - g.avatar.z); assert.ok(far(g) >= g.gap - 1e-6); assert.ok(Math.hypot(p.x - g.avatar.x, p.z - g.avatar.z) < 0.4, '瞬移'); } assert.ok(moved > 1, `${bz} 沒繞到背後 ${moved}`); }
+  const g = still({ x: 0, z: -4 }); g.step(0, -1); for (let i = 0; i < 30; i++) g.update(DT); assert.ok(g.avatar.z < -6.5 && far(g) >= g.gap - 1e-6);
+  const s = still({ x: 0, z: -4 }), d = far(s); s.step(1, 0); for (let i = 0; i < 25; i++) s.update(DT); assert.ok(s.avatar.x > 0.8 && Math.abs(far(s) - d) < 0.05);
+});
+test('離很遠也能點一下就衝過去打中；動作中先按的攻擊會接上', () => {
+  const { g } = make(1, { boss: { x: 0, z: -9 }, avatar: { x: 0, z: -3.2 }, center: 7, bossMax: 9, avatarMax: 10.5 }); g.moveBoss = () => {}; g.attack(); for (let i = 0; i < 48; i++) g.update(DT); assert.ok(g.boss.hp < BCFG.bossHp);
+  const hp = g.boss.hp; while (g.avatar.state !== 'attack') { g.attack(); g.update(DT); } assert.equal(g.attack(), false); for (let i = 0; i < 40; i++) g.update(DT); assert.ok(g.boss.hp < hp - 15);
+});
+test('完美閃避：快被打到才閃有加傷，太早閃沒有；冷卻中連滑沒有無敵', () => {
+  const run = lead => { const { g, log } = make(1, { boss: { x: 0, z: -5.5 }, avatar: { x: 0, z: -4 } }); g.cast('sweep'); let done = false; for (let i = 0; i < 80; i++) { if (!done && MOVES.sweep.warn - g.hazards[0]?.age <= lead) { done = true; g.step(1, 0); } g.update(DT); } return { n: log.filter(e => e[0] === 'perfect').length, g }; };
+  assert.equal(run(0.1).n, 1); assert.equal(run(0.1).g.avatar.hp, 100); assert.equal(run(0.5).n, 0);
+  const { g } = make(1); g.step(1, 0); for (let i = 0; i < 28; i++) g.update(DT); assert.equal(g.avatar.state, 'move'); assert.ok(g.step(-1, 0)); assert.equal(g.avatar.safe, 0);
 });
 test('輸了就停住：不能再打、不會變成贏', () => { const { g, log } = crisis(3, 2, 0, { hp: 10 }); assert.ok(g.lost); const hp = g.boss.hp; assert.equal(g.attack(), false); assert.equal(g.resummon(), false); g.hurtBoss(9999); for (let i = 0; i < 1200; i++) g.update(DT); assert.equal(g.boss.hp, hp); assert.equal(log.filter(e => e[0] === 'lose').length, 1); assert.ok(!log.some(e => e[0] === 'win')); });

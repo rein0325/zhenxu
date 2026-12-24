@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BASE, ITEMS, SLOTS, DEFAULT, LIMIT, computeStats, cleanLoadout, describe } from '../src/logic/gear.js';
-import { BattleLogic, CRISIS } from '../src/logic/battleLogic.js';
+import { BattleLogic, BCFG, CRISIS } from '../src/logic/battleLogic.js';
 
 const all = Object.keys(SLOTS).reduce((l, s) => l.flatMap(o => Object.keys(ITEMS[s]).map(id => ({ ...o, [s]: id }))), [{}]);
 const game = (load, rng = () => 0.99) => new BattleLogic({ dir: { x: 0, z: -1 }, boss: { x: 0, z: -6 }, avatar: { x: 0, z: -4.9 }, stats: computeStats(load), rng });
@@ -26,7 +26,7 @@ test('裝備數值真的進到戰鬥：生命、減傷、攻擊、距離、移�
   assert.ok(heavy.avatar.hp > light.avatar.hp);
   for (const g of [heavy, light]) { g.hurtAvatar({ dmg: 20 }); } 
   assert.equal(heavy.stats.hp - heavy.avatar.hp, 16); assert.equal(light.stats.hp - light.avatar.hp, 20);
-  const swing = (load, gap, rng) => { const g = game(load, rng); g.updateBoss = () => {}; g.avatar.z = g.boss.z + gap; g.attack(); for (let i = 0; i < 60; i++) g.update(1 / 60); return 900 - g.boss.hp; };
+  const swing = (load, gap, rng) => { const g = game(load, rng); g.updateBoss = () => {}; g.avatar.z = g.boss.z + gap; g.attack(); g.avatar.rush = 0; for (let i = 0; i < 60; i++) g.update(1 / 60); return BCFG.bossHp - g.boss.hp; };
   assert.equal(swing({}, 1.1), 10); assert.equal(swing({ charm: 'flame' }, 1.1), 11); assert.equal(swing({}, 1.1, () => 0), 15);
   assert.equal(swing({ weapon: 'spear' }, 2.3), 14); assert.equal(swing({ weapon: 'twin' }, 2.3), 0);
   const run = load => { const g = game(load); g.updateBoss = () => {}; const x = g.avatar.x; for (let i = 0; i < 30; i++) g.update(1 / 60, { x: 1, z: 0 }); return g.avatar.x - x; };

@@ -5,12 +5,15 @@ import { computeStats, CRIT_BONUS } from './gear.js';
 
 // 分身的生命、攻擊、移速等數值不在這裡，由 gear.js 的裝備決定
 export const BCFG = {
-  arenaR: 4.5, bossR: 3.2, bossMinDist: 4.5, // 分身活動半徑、Boss 活動半徑、Boss 離玩家本人的最近距離
+  arenaR: 6, bossR: 4.2, bossMinDist: 4.5, bossNear: 5.5, // 分身活動半徑、Boss 活動半徑、Boss 離玩家本人的最近距離；bossNear 是分身在場時的最近距離，讓始皇和玩家之間留得出路
   avatarMin: 3, bossSize: 0.4, // 分身離玩家本人的最近距離；Boss 的身體半徑比分身多出的部分（影響貼身距離與打不打得到）
-  bossHp: 900, phaseAt: [0.65, 0.3], phaseTime: 1.6, staggerTime: 2.6, staggerBonus: 1.5,
-  bossSpeed: [1.6, 1.9, 2.2], gap: [1.0, 0.75, 0.55], // 各階段的走速、招式間隔
+  bossHp: 1300, phaseAt: [0.65, 0.3], phaseTime: 1.6, staggerTime: 2.6, staggerBonus: 1.5,
+  bossSpeed: [1.9, 2.2, 2.5], gap: [1.0, 0.75, 0.55], // 各階段的走速、招式間隔
   hurtSafe: 0.6, stun: 0.25,
-  roll: { time: 0.45, speed: 5, safe: 0.36 },
+  roll: { time: 0.45, speed: 5, safe: 0.36, near: 3.2, perfect: 0.25 }, // near：離 Boss 多近時，側滾會繞著牠、往牠滾會從腳邊穿過去；perfect：翻滾後這段時間內剛好被打到，算完美閃避
+  rush: { time: 0.6, speed: 10 }, // 離太遠時按攻擊，先衝過去
+  counter: { time: 3, hold: 0.6, power: 1.8 }, // 完美閃避後 time 秒內出手有加傷；從第一刀起算維持 hold 秒，快的武器可以多砍幾刀，才不會只對重武器有利
+  buffer: 0.5,                    // 動作還沒做完就按下一個，先記住多久
   comboWindow: 0.5,
   lanes: 7, forgive: 0.08,
 };
@@ -42,7 +45,7 @@ export const MOVES = {
 const POOL = [['sweep', 'dash', 'leap'], ['sweep', 'dash', 'leap', 'rain', 'mercury'], ['sweep', 'dash', 'leap', 'rain', 'mercury', 'army']];
 const OPENER = [null, 'rain', 'army']; // 進入新階段時，第一招固定用新招
 
-const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const PI = Math.PI, clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const yawTo = (a, b) => Math.atan2(b.x - a.x, b.z - a.z);
 const angle = a => Math.atan2(Math.sin(a), Math.cos(a));
@@ -61,12 +64,13 @@ export const ringRadius = h => Math.max(0, h.age - h.warn) * h.speed;
 export const laneFront = h => clamp((h.age - h.warn) / h.active, 0, 1) * h.len;
 
 export class BattleLogic {
-  constructor({ dir, boss, avatar, stats = computeStats(), center = 5, bossMax = Infinity, rng = Math.random, onEvent = () => {} }) {
-    this.bossMax = bossMax; // Boss 離玩家最遠多少，才不會走進台座裡
+  constructor({ dir, boss, avatar, stats = computeStats(), center = 5, bossMax = Infinity, avatarMax = bossMax, rng = Math.random, onEvent = () => {} }) {
+    this.bossMax = bossMax; this.avatarMax = avatarMax; // 離玩家最遠多少，才不會走進台座裡，或遠到看不清楚
+    this.bossNear = clamp(bossMax - 1.5, BCFG.bossMinDist, BCFG.bossNear); // 台座很近時場地本來就淺，不硬把 Boss 往後推
     this.stats = stats; this.rng = rng; this.onEvent = onEvent; this.dir = dir; this.yawOut = Math.atan2(dir.x, dir.z);
     this.center = { x: dir.x * center, z: dir.z * center };
     this.boss = { ...boss, y: 0, hp: BCFG.bossHp, yaw: 0, state: 'idle', t: -0.6, move: null, dur: 0 };
-    this.avatar = { ...avatar, hp: stats.hp, yaw: 0, state: 'move', t: 0, safe: 0, rollCd: 0, combo: 0, comboT: 0, struck: false, moving: false };
+    this.avatar = { ...avatar, hp: stats.hp, yaw: 0, state: 'move', t: 0, safe: 0, rollCd: 0, combo: 0, comboT: 0, struck: false, moving: false, rush: 0, want: 0, step: null, counter: 0, path: null, side: 1 };
     this.boss.yaw = yawTo(this.boss, this.avatar); this.avatar.yaw = yawTo(this.avatar, this.boss);
     this.hazards = []; this.phase = 0; this.next = null; this.last = null; this.time = 0; this.deaths = 0; this.over = false; this.lost = false; this.id = 0;
     this.player = { hp: CRISIS.hp, mana: MANA.max - MANA.summon, act: null, actT: 9, shield: false }; this.crisis = null; // 開場召喚分身已花掉一次魔力；act：'left'、'right'
@@ -75,41 +79,68 @@ export class BattleLogic {
 
   get bossProgress() { return this.boss.dur ? clamp(this.boss.t / this.boss.dur, 0, 1) : 0; }
   keepAvatar(p) {
-    const r = Math.hypot(p.x, p.z), want = Math.max(BCFG.avatarMin, Math.min(this.bossMax, r)); if (r > 0 && want !== r) { p.x *= want / r; p.z *= want / r; } // 不貼到鏡頭、不走進台座
+    const r = Math.hypot(p.x, p.z), want = Math.max(BCFG.avatarMin, Math.min(this.avatarMax, r)); if (r > 0 && want !== r) { p.x *= want / r; p.z *= want / r; } // 不貼到鏡頭、不走進台座
     const d = dist(p, this.center); if (d > BCFG.arenaR) { const k = BCFG.arenaR / d; p.x = this.center.x + (p.x - this.center.x) * k; p.z = this.center.z + (p.z - this.center.z) * k; } return p; }
   keepBoss(p) {
     const d = dist(p, this.center); if (d > BCFG.bossR) { const k = BCFG.bossR / d; p.x = this.center.x + (p.x - this.center.x) * k; p.z = this.center.z + (p.z - this.center.z) * k; }
-    const r = Math.hypot(p.x, p.z); const want = Math.max(BCFG.bossMinDist, Math.min(this.bossMax, r)); if (want !== r) { p.x *= want / r; p.z *= want / r; }
+    const r = Math.hypot(p.x, p.z); const want = Math.max(this.bossNear, Math.min(this.bossMax, r)); if (want !== r) { p.x *= want / r; p.z *= want / r; }
     return p;
   }
 
   // ---- 分身 ----
   attack() {
-    const a = this.avatar; if (this.over || a.state !== 'move') return false;
-    a.combo = a.comboT > 0 ? (a.combo + 1) % this.stats.combo.length : 0;
+    const a = this.avatar; if (this.over) return false;
+    if (a.state !== 'move') { if (a.state !== 'down') a.want = BCFG.buffer; return false; } // 還在動作中：先記住，做完就接著打
+    a.want = 0; a.rush = BCFG.rush.time; a.combo = a.comboT > 0 ? (a.combo + 1) % this.stats.combo.length : 0;
     a.state = 'attack'; a.t = 0; a.struck = false; a.yaw = yawTo(a, this.boss); this.onEvent('swing', a.combo); return true;
   }
   roll(mx = 0, mz = 0) {
     const a = this.avatar; if (this.over || a.rollCd > 0 || !['move', 'attack'].includes(a.state)) return false;
-    a.yaw = Math.hypot(mx, mz) > 0.1 ? Math.atan2(mx, mz) : yawTo(this.boss, a); // 沒推搖桿就往後閃
-    a.state = 'roll'; a.t = 0; a.rollCd = this.stats.rollCd; a.safe = Math.max(a.safe, BCFG.roll.safe); this.onEvent('roll'); return true;
+    a.rollCd = this.stats.rollCd; a.safe = Math.max(a.safe, BCFG.roll.safe); this.startRoll(Math.hypot(mx, mz) > 0.1 ? Math.atan2(mx, mz) : yawTo(this.boss, a)); a.clean = true; return true; // 沒推搖桿就往後閃
+  }
+  // 滑動操控的移動：隨時能滑，但只有冷卻好的時候才無敵；連滑躲不掉攻擊，要看準時機
+  step(mx, mz) {
+    const a = this.avatar; if (this.over || a.state === 'down') return false;
+    if (!['move', 'attack'].includes(a.state)) { a.step = { x: mx, z: mz, t: BCFG.buffer }; return false; }
+    a.step = null; if (a.rollCd > 0) { this.startRoll(Math.atan2(mx, mz)); return true; }
+    return this.roll(mx, mz);
+  }
+  startRoll(yaw) {
+    const a = this.avatar, b = this.boss, R = BCFG.roll, d = dist(a, b), gap = this.gap, off = angle(yaw - yawTo(a, b)), close = d < R.near && b.y < 0.6;
+    Object.assign(a, { state: 'roll', t: 0, yaw, want: 0, perfect: false, clean: false, from: { x: a.x, z: a.z }, path: { speed: R.speed } });
+    if (close && Math.abs(off) < 0.87) { const side = d * Math.sin(off), len = d * Math.cos(off) + Math.sqrt(Math.max(0, gap * gap - side * side)) + 0.15; a.path.speed = Math.max(R.speed, len / R.time); } // 往 Boss 滾：從腳邊穿到另一側
+    else if (close && Math.abs(off) < 2.27) a.path = { speed: R.speed, x: b.x, z: b.z, r: Math.max(d, gap + 0.05), at: yawTo(b, a), dir: -Math.sign(off) }; // 往旁邊滾：保持距離繞著牠走
+    this.onEvent('roll');
+  }
+  get gap() { return 0.75 + BCFG.bossSize; }
+  // 不會被 Boss 的身體卡住：擠在牠和場邊之間時，沿著牠身邊找最近的空位
+  settle(a) {
+    const b = this.boss, gap = this.gap; this.keepAvatar(a); if (b.y >= 0.6 || dist(a, b) >= gap - 1e-6) return;
+    const y = dist(a, b) > 0.01 ? yawTo(b, a) : this.yawOut + Math.PI;
+    for (let k = 0; k <= 32; k++) { const t = y + (k % 2 ? a.side : -a.side) * Math.ceil(k / 2) * PI / 16, p = { x: b.x + Math.sin(t) * gap, z: b.z + Math.cos(t) * gap }, q = this.keepAvatar({ ...p }); if (dist(p, q) < 1e-6) { a.x = p.x; a.z = p.z; return; } }
   }
   updateAvatar(dt, input) {
     const a = this.avatar, b = this.boss, S = this.stats, go = (yaw, v) => { a.x += Math.sin(yaw) * v * dt; a.z += Math.cos(yaw) * v * dt; };
-    a.t += dt; a.safe = Math.max(0, a.safe - dt); a.rollCd = Math.max(0, a.rollCd - dt); a.comboT = Math.max(0, a.comboT - dt); a.moving = false; a.pace = 0;
+    a.t += dt; a.safe = Math.max(0, a.safe - dt); a.rollCd = Math.max(0, a.rollCd - dt); a.comboT = Math.max(0, a.comboT - dt); a.want = Math.max(0, a.want - dt); a.counter = Math.max(0, a.counter - dt); if (a.step && (a.step.t -= dt) <= 0) a.step = null; a.moving = false; a.pace = 0;
     if (a.state === 'down') return;
+    if (a.state === 'move' && a.step) this.step(a.step.x, a.step.z); else if (a.state === 'move' && a.want > 0) this.attack();
     if (a.state === 'move') {
       const m = Math.min(1, Math.hypot(input.x, input.z));
-      if (m > 0.1) { a.yaw = Math.atan2(input.x, input.z); a.pace = S.speed * m; go(a.yaw, a.pace); a.moving = true; }
+      if (m > 0.1) { a.yaw = Math.atan2(input.x, input.z); a.pace = S.speed * m; const to = yawTo(a, b), off = angle(a.yaw - to); go(a.yaw, a.pace); a.moving = true;
+        if (dist(a, b) < this.gap && b.y < 0.6 && Math.abs(off) < PI / 2) { if (Math.abs(off) > 0.05) a.side = -Math.sign(off); const t = to + PI + a.side * a.pace * dt / this.gap; a.x = b.x + Math.sin(t) * this.gap; a.z = b.z + Math.cos(t) * this.gap; } // 撞到 Boss：全速沿著牠身邊滑過去
+      }
     } else if (a.state === 'roll') {
-      go(a.yaw, BCFG.roll.speed); if (a.t >= BCFG.roll.time) a.state = 'move';
+      const P = a.path; if (P.r) { P.at += P.dir * P.speed * dt / P.r; a.x = P.x + Math.sin(P.at) * P.r; a.z = P.z + Math.cos(P.at) * P.r; a.yaw = P.at + P.dir * PI / 2; } else go(a.yaw, P.speed);
+      if (a.t >= BCFG.roll.time) a.state = 'move';
+    } else if (a.state === 'attack' && a.rush > 0 && b.y < 0.6 && dist(a, b) - BCFG.bossSize > S.range * 0.9) { // 先衝到打得到的距離再揮
+      a.rush -= dt; a.t = 0; a.yaw = yawTo(a, b); a.pace = BCFG.rush.speed; go(a.yaw, a.pace);
     } else if (a.state === 'attack') {
+      a.rush = 0;
       if (a.t < S.hitAt && dist(a, b) - BCFG.bossSize > S.range * 0.63) go(a.yaw, 2.5); // 小踏步貼近
-      if (!a.struck && a.t >= S.hitAt) { a.struck = true; if (dist(a, b) - BCFG.bossSize <= S.range && b.y < 0.6) { const crit = this.rng() < S.crit; this.gain(MANA.hit); this.hurtBoss(S.atk * S.combo[a.combo] * (crit ? CRIT_BONUS : 1) * (this.buff > 0 ? 1 + SKILLS.empower.might : 1), crit); } }
+      if (!a.struck && a.t >= S.hitAt) { a.struck = true; if (dist(a, b) - BCFG.bossSize <= S.range && b.y < 0.6) { const crit = this.rng() < S.crit; this.gain(MANA.hit); const back = a.counter > 0 ? BCFG.counter.power : 1; a.counter = Math.min(a.counter, BCFG.counter.hold); this.hurtBoss(S.atk * S.combo[a.combo] * back * (crit ? CRIT_BONUS : 1) * (this.buff > 0 ? 1 + SKILLS.empower.might : 1), crit || back > 1); } }
       if (a.t >= S.time) { a.state = 'move'; a.comboT = BCFG.comboWindow; }
     } else if (a.state === 'hurt' && a.t >= BCFG.stun) a.state = 'move';
-    const d = dist(a, b); const gap = 0.75 + BCFG.bossSize; if (d < gap && b.y < 0.6 && a.state !== 'roll') { const y = d > 0.01 ? yawTo(b, a) : this.yawOut + Math.PI; a.x = b.x + Math.sin(y) * gap; a.z = b.z + Math.cos(y) * gap; }
-    this.keepAvatar(a);
+    if (a.state === 'roll') this.keepAvatar(a); else this.settle(a);
   }
   hurtAvatar(h) {
     const a = this.avatar; if (a.safe > 0 || a.state === 'down') return;
@@ -208,8 +239,8 @@ export class BattleLogic {
         const opts = Array.from({ length: BCFG.lanes - 1 }, (_, i) => i).filter(i => Math.min(Math.abs(i - near), Math.abs(i + 1 - near)) <= 1 && i !== near && i + 1 !== near);
         const safe = opts[Math.floor(this.rng() * opts.length)];
         for (let i = 0; i < BCFG.lanes; i++) if (i !== safe && i !== safe + 1) {
-          const s = (i + 0.5) * w - BCFG.arenaR, f = BCFG.arenaR;
-          this.addHazard({ ...base, shape: 'lane', x: this.center.x + right.x * s + this.dir.x * f, z: this.center.z + right.z * s + this.dir.z * f, yaw: this.yawOut + Math.PI, w, len: f * 2, active: M.run, delay: v * M.gap });
+          const s = (i + 0.5) * w - BCFG.arenaR, f = BCFG.arenaR, len = f + Math.min(f, Math.hypot(this.center.x, this.center.z) - 2); // 士兵停在玩家面前 2 公尺，不衝到鏡頭上
+          this.addHazard({ ...base, shape: 'lane', x: this.center.x + right.x * s + this.dir.x * f, z: this.center.z + right.z * s + this.dir.z * f, yaw: this.yawOut + Math.PI, w, len, active: M.run, delay: v * M.gap });
         }
         near = safe;
       }
@@ -221,7 +252,7 @@ export class BattleLogic {
   updateBoss(dt) {
     const b = this.boss, a = this.avatar; b.t += dt;
     if (b.state === 'crisis') this.updateCrisis(dt); else this.moveBoss(dt, a);
-    const r = Math.hypot(b.x, b.z); if (r > 0 && r < BCFG.bossMinDist) { b.x *= BCFG.bossMinDist / r; b.z *= BCFG.bossMinDist / r; } // Boss 走直線橫越場地時，不能切到玩家面前
+    const r = Math.hypot(b.x, b.z), low = this.crisis || this.knock ? BCFG.bossMinDist : this.bossNear; if (r > 0 && r < low) { b.x *= low / r; b.z *= low / r; } // Boss 走直線橫越場地時，不能切到玩家面前
   }
   moveBoss(dt, a) {
     const b = this.boss;
@@ -250,8 +281,9 @@ export class BattleLogic {
     for (const h of [...this.hazards]) {
       const was = h.age; h.age += dt;
       if (was < h.warn && h.age >= h.warn) this.onEvent('strike', h);
+      const v = this.avatar; if (h.age >= h.warn && !h.landed && v.state === 'roll' && !v.perfect && v.safe > 0 && v.t <= BCFG.roll.perfect && hits(h, v.from)) { v.perfect = true; v.counter = BCFG.counter.time; this.onEvent('perfect'); }
       if (h.age >= h.warn && !h.landed && hits(h, this.avatar, h.shape === 'lane' ? 0 : BCFG.forgive)) { // 通道彼此相鄰，套寬容會留下死角
-        if (h.shape === 'ring' && this.avatar.state === 'roll' && this.avatar.safe > 0) { h.landed = true; this.onEvent('dodge'); } // 翻滾穿過一次，這圈就算躲過
+        if (h.shape === 'ring' && this.avatar.state === 'roll' && this.avatar.clean) { h.landed = true; this.onEvent('dodge'); } // 整個翻滾都算跳過水銀；翻滾穿過一次，這圈就算躲過
         else this.hurtAvatar(h);
       }
     }

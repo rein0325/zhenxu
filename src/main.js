@@ -97,6 +97,10 @@ function showLoot({ plan, mats, perfect }) {
 $('lootAgain').onclick = () => logic.reset();
 $('lootGear').onclick = () => { logic.reset(); gear.open(); };
 const battle = makeBattle({ scene, boss, avatar, fx: { tone, buzz, burst, number, win, lose, hurt: () => { $('hit').style.opacity = 0.6; }, sway: s => { sway = s; }, shake: v => { shake = Math.max(shake, v); } } });
+// 操控方式記在手機裡；預設滑動
+const setControl = m => { battle.mode = m; $('control').textContent = `操控：${m === 'swipe' ? '滑動' : '搖桿'}（點這裡切換）`; try { localStorage.setItem('argame.control', m); } catch { /* 存不了就用這次的 */ } };
+$('control').hidden = false; $('control').onclick = () => setControl(battle.mode === 'swipe' ? 'stick' : 'swipe');
+setControl((() => { try { return localStorage.getItem('argame.control') === 'stick' ? 'stick' : 'swipe'; } catch { return 'swipe'; } })());
 let menu = false, shake = 0, sway = 0, hint = '', hintT = 0; const times = [];
 const logic = new SpawnLogic((s, l) => {
   if (s === 'placeBase') { document.body.classList.remove('fight', 'menu', 'result'); menu = false; $('loot').hidden = $('lose').hidden = true; lootAt = null; loseT = 0; times.length = 0; battle.stop(); }
@@ -157,7 +161,8 @@ function onOrient(o) {
   if (first) camera.quaternion.copy(gyro);
 }
 let drag = null;
-$('view').addEventListener('pointerdown', p => { drag = [p.clientX, p.clientY]; });
+const startDrag = p => { drag = [p.clientX, p.clientY]; }; $('view').addEventListener('pointerdown', startDrag);
+$('touch').addEventListener('pointerdown', p => { if (battle.mode === 'stick' && p.clientX > innerWidth / 2) startDrag(p); }); // 搖桿模式：右半邊拖曳看四周
 addEventListener('pointermove', p => { if (!drag || gyro) return; yaw += (p.clientX - drag[0]) * 0.004; pitch = THREE.MathUtils.clamp(pitch + (p.clientY - drag[1]) * 0.004, -1.4, 1.4); drag = [p.clientX, p.clientY]; });
 addEventListener('pointerup', () => { drag = null; }); addEventListener('pointercancel', () => { drag = null; });
 
