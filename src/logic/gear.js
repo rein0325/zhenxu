@@ -2,14 +2,14 @@
 // 不碰畫面，可以單獨測試。要調平衡，改這個檔案就好。
 
 export const BASE = { hp: 20, guard: 0, speed: 2, crit: 0.05, rollCd: 1.05, might: 0 };
-export const LIMIT = { guard: 0.4, rollCd: 0.6 }; // 減傷上限、翻滾冷卻下限
+export const LIMIT = { guard: 0.4, rollCd: 0.6 }; // 減傷上限、閃避冷卻下限
 export const CRIT_BONUS = 1.5;
 export const MAX_LEVEL = 5, LEVEL_GAIN = 0.08; // 強化上限；每級讓這件裝備的優點增加 8%，缺點不變
 export const BROKEN_LOSS = 0.2; // 受損時優點降低 20%，維修後恢復
 
 export const SLOTS = { weapon: '武器', head: '頭部', body: '衣甲', feet: '鞋子', charm: '飾品' };
 
-// 加成欄位：hp 生命、guard 減傷、speed 移速（公尺/秒）、crit 暴擊率、rollCd 翻滾冷卻（秒，負的較好）、might 攻擊加成
+// 加成欄位：hp 生命、guard 減傷、speed 移速（公尺/秒）、crit 暴擊率、rollCd 閃避冷卻（秒，負的較好）、might 攻擊加成
 // from：地標主題裝備，要有該地 Boss 掉的圖紙才能製作（見 inventory.js 的 BOSSES）；沒寫的是通用裝備，不用圖紙
 // 武器另有：kind 動作類型、atk 每擊基本傷害、combo 各段倍率、time 每擊秒數、hitAt 出手後幾秒命中、range 攻擊距離
 export const ITEMS = {
@@ -49,7 +49,7 @@ export const DEFAULT = { weapon: 'sword', head: 'circlet', body: 'robe', feet: '
 // 存檔可能是舊的或壞的：不認得的裝備一律換回預設
 export const cleanLoadout = x => Object.fromEntries(Object.keys(SLOTS).map(s => [s, typeof x?.[s] === 'string' && Object.hasOwn(ITEMS[s], x[s]) ? x[s] : DEFAULT[s]]));
 
-// 套用強化等級與受損後的裝備數值；翻滾冷卻是越負越好
+// 套用強化等級與受損後的裝備數值；閃避冷卻是越負越好
 export function boosted(it, lv = 0, broken = false) {
   const out = { ...it }, k = (1 + LEVEL_GAIN * lv) * (broken ? 1 - BROKEN_LOSS : 1), r = v => Math.round(v * 1000) / 1000;
   for (const n of ['guard', 'crit', 'speed', 'might', 'atk']) if (it[n] > 0) out[n] = r(it[n] * k);
@@ -72,7 +72,7 @@ const pct = v => `${Math.round(v * 100)}%`;
 export const STAT_VIEW = [
   { key: 'hp', name: '生命', show: v => `${v}` }, { key: 'atk', name: '攻擊', show: v => `${+v.toFixed(1)}` }, { key: 'time', name: '每擊耗時', show: v => `${v.toFixed(2)} 秒`, low: true },
   { key: 'guard', name: '減傷', show: pct }, { key: 'crit', name: '暴擊率', show: pct }, { key: 'range', name: '攻擊距離', show: v => `${v.toFixed(2)} 公尺` },
-  { key: 'speed', name: '移動速度', show: v => v.toFixed(2) }, { key: 'rollCd', name: '翻滾冷卻', show: v => `${v.toFixed(2)} 秒`, low: true },
+  { key: 'speed', name: '移動速度', show: v => v.toFixed(2) }, { key: 'rollCd', name: '閃避冷卻', show: v => `${v.toFixed(2)} 秒`, low: true },
 ];
 const sign = (v, f) => `${v > 0 ? '+' : '−'}${f(Math.abs(v))}`;
 export function describe(item, lv = 0, broken = false) {
@@ -83,6 +83,6 @@ export function describe(item, lv = 0, broken = false) {
   if (it.guard) out.push(`減傷 ${sign(it.guard, pct)}`);
   if (it.crit) out.push(`暴擊 ${sign(it.crit, pct)}`);
   if (it.speed) out.push(`移速 ${sign(it.speed, v => v.toFixed(2))}`);
-  if (it.rollCd) out.push(`翻滾冷卻 ${sign(it.rollCd, v => `${v.toFixed(2)} 秒`)}`);
+  if (it.rollCd) out.push(`閃避冷卻 ${sign(it.rollCd, v => `${v.toFixed(2)} 秒`)}`);
   return out.map(x => x.replaceAll(' ', '\u00a0')).join('　'); // 同一項不從中間斷行
 }

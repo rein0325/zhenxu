@@ -16,15 +16,15 @@ function step(dt, t, [target, twist], wind, grounded, quick = dt) {
   for (const [n, g] of Object.entries(av.j)) { const v = target[n] ?? 0; [g].flat().forEach((o, i) => { o.rotation.x += ((Array.isArray(v) ? v[i] : v) - o.rotation.x) * k; }); }
   av.j.chest.rotation.y += (twist - av.j.chest.rotation.y) * (1 - Math.exp(-20 * quick)); av.animate(dt, t, wind, grounded);
 }
-const S = () => computeStats(av.loadout), CASES = { 站立: ['idle', 1.6], 跑步: ['run', 1.6], 攻擊: ['attack', 0], 翻滾: ['roll', BCFG.roll.time], 受傷: ['hurt', 0.5], 倒下: ['down', 1] };
+const S = () => computeStats(av.loadout), CASES = { 站立: ['idle', 1.6], 跑步: ['run', 1.6], 攻擊: ['attack', 0], 翻滾: ['roll', BCFG.roll.time], 受傷: ['hurt', 0.5], 倒下: ['down', 1], 左滑步: ['roll', BCFG.roll.time, 'left'], 右滑步: ['roll', BCFG.roll.time, 'right'], 後躍: ['roll', BCFG.roll.time, 'back'], 疾步: ['roll', BCFG.roll.time, 'dash'] };
 function* play(name, dt = 1 / 60) {
-  const s = S(), [state, len] = CASES[name]; for (const o of Object.values(av.j).flat()) o.rotation.set(0, 0, 0); av.root.rotation.x = 0; let t = 0, gait = 0;
+  const s = S(), [state, len, style = 'roll'] = CASES[name], tumble = state === 'roll' && style === 'roll'; for (const o of Object.values(av.j).flat()) o.rotation.set(0, 0, 0); av.root.rotation.x = 0; let t = 0, gait = 0;
   for (let i = 0; i < 60; i++) step(dt, t, avatarPose({ state: 'idle' }, s, t, 0), 0.1, true);
   const seq = state === 'attack' ? s.combo.map((c, i) => [i, s.time]) : [[0, len]];
   for (const [combo, l] of seq) for (let u = 0; u < l; u += dt) {
-    t += dt; const a = { state: state === 'run' ? 'idle' : state, moving: state === 'run', pace: state === 'run' ? s.speed : 0, t: u, combo }; gait += a.pace * dt * 5.2;
-    av.root.rotation.x = state === 'roll' ? u / l * Math.PI * 2 : state === 'down' ? -Math.PI / 2 * Math.min(1, u * 4) : 0;
-    step(dt, t, avatarPose(a, s, t, gait), state === 'roll' ? 1 : state === 'run' ? s.speed / 2.6 : state === 'attack' ? 0.5 : 0.1, state !== 'roll' && state !== 'down', state === 'attack' ? dt * 2.5 : dt); yield [t, seq.length * l, name + (state === 'attack' ? combo + 1 : '')];
+    t += dt; const a = { style, state: state === 'run' ? 'idle' : state, moving: state === 'run', pace: state === 'run' ? s.speed : 0, t: u, combo }; gait += a.pace * dt * 5.2;
+    av.root.rotation.x = tumble ? u / l * Math.PI * 2 : state === 'down' ? -Math.PI / 2 * Math.min(1, u * 4) : 0;
+    step(dt, t, avatarPose(a, s, t, gait), state === 'roll' ? 1 : state === 'run' ? s.speed / 2.6 : state === 'attack' ? 0.5 : 0.1, !tumble && state !== 'down', state === 'attack' || state === 'roll' && u < 0.33 ? dt * 2.5 : dt); yield [t, seq.length * l, name + (state === 'attack' ? combo + 1 : '')];
   }
 }
 const W = 300, H = 380, r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setPixelRatio(1); r.setSize(W, H);

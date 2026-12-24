@@ -262,8 +262,17 @@ const IDLE = {
   spear: { chest: 0.1, arm: [0.1, -0.75], elbow: [-0.9, -0.75], weapon: 0.65, leg: [0.32, -0.3], knee: [0.18, 0.25], foot: [-0.4, 0.05] },
 };
 export const idlePose = (kind, t) => { const p = IDLE[kind], br = Math.sin(t * 2.1) * 0.025; return { ...p, chest: p.chest + br, head: -0.05 - br, arm: p.arm.map((a, i) => a + br * (i ? -1 : 1)) }; };
+// 側滑步時下半身轉向移動方向，胸口扭回來看著 Boss
+export const stepTurn = a => a.state === 'roll' && a.t < STEP_END ? { left: 0.95, right: -0.95 }[a.style] ?? 0 : 0;
+export const STEP_END = 0.33; // 這之後收步站好
 export function avatarPose(a, S, t, gait) {
   const w = Math.sin(gait), kind = S.kind;
+  if (a.state === 'roll' && a.style && a.style !== 'roll') {
+    if (a.t >= STEP_END) return [idlePose(kind, t), kind === 'sword' ? 0.15 : -0.3];
+    const lead = a.style === 'right' ? 1 : 0, two = (f, b) => lead ? [b, f] : [f, b], arm = kind === 'spear' ? [0.1, -0.7] : kind === 'twin' ? [0.55, 0.55] : [0.4, -0.5], weapon = kind === 'spear' ? 0.6 : 1.9;
+    if (a.style === 'back') return [{ chest: 0.32, head: -0.25, arm, elbow: [-0.7, -0.8], weapon, leg: [-0.75, -0.15], knee: [0.55, 0.75], foot: [0.15, -0.2] }, 0.1];
+    return [{ chest: a.style === 'dash' ? 0.65 : 0.5, head: a.style === 'dash' ? -0.5 : -0.35, arm, elbow: [-0.6, -0.8], weapon, leg: two(-1.25, 0.85), knee: two(1.45, 0.45), foot: two(-0.2, 0.4) }, -stepTurn(a) * 0.75];
+  }
   if (a.state === 'down') return [{ arm: 0.2, chest: 0.1, weapon: 1.2 }, 0];
   if (a.state === 'roll') return [{ chest: 0.9, head: 0.6, arm: -1.2, elbow: -1, leg: -1.7, knee: 2, weapon: kind === 'spear' ? 2.2 : 1 }, 0];
   if (a.state === 'hurt') return [{ chest: -0.4, head: -0.3, arm: 0.5, elbow: -0.5, leg: [-0.3, 0.2] }, 0];

@@ -70,7 +70,7 @@ export class BattleLogic {
     this.stats = stats; this.rng = rng; this.onEvent = onEvent; this.dir = dir; this.yawOut = Math.atan2(dir.x, dir.z);
     this.center = { x: dir.x * center, z: dir.z * center };
     this.boss = { ...boss, y: 0, hp: BCFG.bossHp, yaw: 0, state: 'idle', t: -0.6, move: null, dur: 0 };
-    this.avatar = { ...avatar, hp: stats.hp, yaw: 0, state: 'move', t: 0, safe: 0, rollCd: 0, combo: 0, comboT: 0, struck: false, moving: false, rush: 0, want: 0, step: null, counter: 0, path: null, side: 1 };
+    this.avatar = { ...avatar, hp: stats.hp, yaw: 0, state: 'move', t: 0, safe: 0, rollCd: 0, combo: 0, comboT: 0, struck: false, moving: false, rush: 0, want: 0, step: null, counter: 0, path: null, side: 1, style: 'roll' };
     this.boss.yaw = yawTo(this.boss, this.avatar); this.avatar.yaw = yawTo(this.avatar, this.boss);
     this.hazards = []; this.phase = 0; this.next = null; this.last = null; this.time = 0; this.deaths = 0; this.over = false; this.lost = false; this.id = 0;
     this.player = { hp: CRISIS.hp, mana: MANA.max - MANA.summon, act: null, actT: 9, shield: false }; this.crisis = null; // 開場召喚分身已花掉一次魔力；act：'left'、'right'
@@ -107,9 +107,11 @@ export class BattleLogic {
   }
   startRoll(yaw) {
     const a = this.avatar, b = this.boss, R = BCFG.roll, d = dist(a, b), gap = this.gap, off = angle(yaw - yawTo(a, b)), close = d < R.near && b.y < 0.6;
-    Object.assign(a, { state: 'roll', t: 0, yaw, want: 0, perfect: false, clean: false, from: { x: a.x, z: a.z }, path: { speed: R.speed } });
+    Object.assign(a, { state: 'roll', t: 0, yaw, want: 0, perfect: false, clean: false, from: { x: a.x, z: a.z }, path: { speed: R.speed, yaw } });
+    // 動作：只有從 Boss 腳邊穿過去才翻滾；左右是側滑步、往後是後躍、離得遠往前是疾步。除了翻滾和疾步，都一直面向 Boss
+    a.style = Math.abs(off) < 0.87 ? (close ? 'roll' : 'dash') : Math.abs(off) < 2.27 ? (off > 0 ? 'left' : 'right') : 'back';
     if (close && Math.abs(off) < 0.87) { const side = d * Math.sin(off), len = d * Math.cos(off) + Math.sqrt(Math.max(0, gap * gap - side * side)) + 0.15; a.path.speed = Math.max(R.speed, len / R.time); } // 往 Boss 滾：從腳邊穿到另一側
-    else if (close && Math.abs(off) < 2.27) a.path = { speed: R.speed, x: b.x, z: b.z, r: Math.max(d, gap + 0.05), at: yawTo(b, a), dir: -Math.sign(off) }; // 往旁邊滾：保持距離繞著牠走
+    else if (close && Math.abs(off) < 2.27) a.path = { yaw, speed: R.speed, x: b.x, z: b.z, r: Math.max(d, gap + 0.05), at: yawTo(b, a), dir: -Math.sign(off) }; // 往旁邊滾：保持距離繞著牠走
     this.onEvent('roll');
   }
   get gap() { return 0.75 + BCFG.bossSize; }
@@ -130,7 +132,8 @@ export class BattleLogic {
         if (dist(a, b) < this.gap && b.y < 0.6 && Math.abs(off) < PI / 2) { if (Math.abs(off) > 0.05) a.side = -Math.sign(off); const t = to + PI + a.side * a.pace * dt / this.gap; a.x = b.x + Math.sin(t) * this.gap; a.z = b.z + Math.cos(t) * this.gap; } // 撞到 Boss：全速沿著牠身邊滑過去
       }
     } else if (a.state === 'roll') {
-      const P = a.path; if (P.r) { P.at += P.dir * P.speed * dt / P.r; a.x = P.x + Math.sin(P.at) * P.r; a.z = P.z + Math.cos(P.at) * P.r; a.yaw = P.at + P.dir * PI / 2; } else go(a.yaw, P.speed);
+      const P = a.path; const v = P.speed * (a.style === 'roll' ? 1 : 1.5 - Math.min(1, a.t / BCFG.roll.time)); if (P.r) { P.at += P.dir * v * dt / P.r; a.x = P.x + Math.sin(P.at) * P.r; a.z = P.z + Math.cos(P.at) * P.r; } else go(P.yaw, v);
+      a.yaw = a.style === 'roll' || a.style === 'dash' ? P.yaw : yawTo(a, b);
       if (a.t >= BCFG.roll.time) a.state = 'move';
     } else if (a.state === 'attack' && a.rush > 0 && b.y < 0.6 && dist(a, b) - BCFG.bossSize > S.range * 0.9) { // 先衝到打得到的距離再揮
       a.rush -= dt; a.t = 0; a.yaw = yawTo(a, b); a.pace = BCFG.rush.speed; go(a.yaw, a.pace);
