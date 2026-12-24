@@ -1,7 +1,8 @@
 # 分身：臉、髮型、顏色分開做，之後捏臉直接換零件或調比例。底模是 Blender 官方的 Human Base Meshes（CC0）。
-# 用法：blender -b --factory-startup --disable-autoexec -P tools/blender/avatar.py -- <底模.blend> <輸出.png> <head|looks|body|faces>；最後改成 <models/avatar.glb> game 就輸出遊戲用的模型
+# 用法：blender -b --factory-startup --disable-autoexec -P tools/blender/avatar.py -- <底模.blend> <輸出.png> <head|looks|body|faces|裝備塊名稱,…（例：head_crown,body_clay）>；最後改成 <models/avatar.glb> game 就輸出遊戲用的模型
 # 單位：身高 1 的十分之一，面向 -Y。頭部自己的座標：下巴 z=0、頭頂 z=1.4。
 import os, sys
+sys.dont_write_bytecode = True  # 不留 __pycache__
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from kit import *
 
@@ -313,13 +314,14 @@ def scalp(P, N, faces, thick=.045, mat='hairDeep'):
     def line(p):  # 大於 0 是頭髮範圍
         x, y, z = abs(p[0]), p[1], p[2]
         if y > .17:
-            return z - .22
+            return z - .40  # 後頸只留到這裡，再往下由收尖的髮絲接到髮際線，才不會是平平一刀
         f = 1.10 - .16 * max(0, x - .25) / .25
         if x > .42:
             f = min(f, .95 - max(0, y + .35) * 1.6)
         return z - f
     k = np.array([line(p) for p in P])
     k[(np.abs(P[:, 0]) > .44) & (P[:, 2] < .84) & (P[:, 1] < .40)] = -1
+    k[(np.abs(P[:, 0]) > .34) & (P[:, 2] < .62) & (P[:, 1] < .46)] = -1  # 耳後
     use = [f for f in faces if all(k[i] > 0 for i in f)]
     up = {}  # 只留最大的一片，耳朵邊的碎片不要
     def top(i):
@@ -376,6 +378,13 @@ def tail_hair(bvh, P, faces, N):  # 高馬尾
         z = .17 + .10 * abs(a) ** 2 if back else max(.20 + 1.02 * f ** .38, .90 * math.exp(-((abs(a) - 1.55) / .40) ** 4))
         r = near((d.x * .8, d.y * .8 + .05, z), .022 if back else .012)
         H.flow([r, near(r.lerp(tie, .33) + V((d.x * .1, 0, .05)), .075), near(r.lerp(tie, .70), .080), tie], .125, (d.x, d.y, .25 + f), 4, seed=60 + i, root=.10 if back else .30, thick=.14, tip=2.4)
+    for i in range(11):  # 後頸的短髮：一撮撮往下收尖，貼著脖子，蓋住髮際線
+        a = (i / 10 * 2 - 1) * .98
+        e = .04 + .16 * abs(a) ** 1.5 + .05 * math.sin(i * 2.6)
+        low = V((math.sin(a) * .262, .085 + math.cos(a) * .262, e))
+        top = near((math.sin(a) * .8, math.cos(a) * .8 + .05, .66), .035)
+        mid = near((math.sin(a) * .8, math.cos(a) * .8 + .05, .46), .040)
+        H.flow([top, mid, mid.lerp(low, .55) + V((math.sin(a) * .035, math.cos(a) * .035, 0)), low], .095, (math.sin(a), math.cos(a), -.2), 3, seed=95 + i, root=.5, thick=.14, tip=1.5)
     H.done()
     H = Hair('hair')
     sides(H, near, [(-.24, -.02, .95, 0, 4), (-.14, .34, .8, .025, 3)])
@@ -511,6 +520,9 @@ def hands(extra=False):
                 G = lambda x, y=0, z=0: V(go((1.43 + x, curl[1] + y, curl[2] + z)))
                 globals()['GRIP'] = tuple(G(0))  # 握把中心，武器骨頭的位置
                 sword(G)
+                for n in WEAR:
+                    if n.startswith('weapon_'):
+                        piece(n, lambda: avatar_gear.SETS[n][1](G))
 
 
 def sword(G):  # 青鋒長劍：G(沿劍身, 厚度, 寬度)
@@ -591,9 +603,11 @@ def outfit_robe():  # 青雲長衣
                     row.append(V((s * math.sin(a) * R1, -math.cos(a) * R2 + .10 * t * t, 5.52 - (3.55 + .45 * u) * t)))
                 rows.append(row[::-1] if s > 0 else row)
             trimmed('skirt', rows, 'white', 'teal', w=.05)
+        up = [(7.91, .05, 0), (7.89, .13, 0), (7.82, .215, 0), (7.68, .28, 0), (7.4, .30, 0), (7.0, .29, 0), (6.6, .30, .01), (6.42, .325, .0)]
         with On(f'arm{i}'):
             x = s * .98
-            limb('sleeveTop', x, [(7.91, .05, 0), (7.89, .13, 0), (7.82, .215, 0), (7.68, .28, 0), (7.4, .30, 0), (7.0, .29, 0), (6.6, .30, .01), (6.22, .345, .01)], 'white', .009)
+            if not GAME_MODE:  # 遊戲裡和下半截連成一整塊，手肘才沒有接縫；預覽圖不會彎布，所以分開
+                limb('sleeveTop', x, up + [(6.22, .345, .01)], 'white', .009)
             if not i:  # 右臂的臂環
                 limb('armband', x, [(7.10, .27, 0), (7.10, .315, 0), (6.86, .315, 0), (6.86, .27, 0)], 'teal', .007)
                 for z in (7.10, 6.86):
@@ -610,6 +624,8 @@ def outfit_robe():  # 青雲長衣
                     bk = max(0, math.sin(a))
                     row.append(V((x + math.cos(a) * rx, .20 * t ** 1.4 + math.sin(a) * ry, 6.36 - 1.02 * t - .42 * bk ** 1.4 * t ** 2)))
                 rows.append(row[::-1])
+            if GAME_MODE:
+                rows = [[V((x + math.cos(a) * w, y + math.sin(a) * w, z)) for a in np.linspace(0, 2 * PI, 41)][::-1] for z, w, y in up] + rows
             trimmed('sleeve', rows, 'white', 'teal', w=.05, sides=False)
             limb('bracer', x, [(5.55, .16, 0), (5.53, .225, 0), (5.05, .175, 0), (5.03, .12, 0)], 'leather', .007)
             for z, w in ((5.52, .235), (5.06, .185)):
@@ -746,12 +762,29 @@ def body(**look):
     piece('head_circlet', crown)
     piece('body_robe', outfit_robe)
     piece('charm_jade', pendant)
+    for n in WEAR:
+        where, make = avatar_gear.SETS[n]
+        if where == 'head':
+            with On('head', HEAD):
+                piece(n, make)
+        elif where is None:
+            piece(n, make)
     for o in scene.objects:  # 混在同一個函式裡的，依名稱分開
         n = o.name.split('.')[0]
         if o.get('piece') == 'base' and n in ('grip', 'pommel', 'guard', 'swordgem', 'edge', 'fuller', 'blade'):
             o['piece'] = 'weapon_sword'
         if o.get('piece') == 'base' and n in ('boot', 'bootCuff', 'bootTrim', 'strap', 'kneeGem', 'shoe', 'sole', 'toe'):
             o['piece'] = 'feet_cloud'
+    if not GAME_MODE:  # 預覽：換上指定的裝備，拿掉同部位的預設裝備
+        for o in list(scene.objects):
+            n = o.get('piece') or ''
+            if n not in WEAR and n.split('_')[0] in [w.split('_')[0] for w in WEAR]:
+                bpy.data.objects.remove(o)
+
+
+import avatar_gear
+avatar_gear.setup(globals())
+WEAR = list(avatar_gear.SETS) if GAME_MODE else [n for n in PART.split(',') if n in avatar_gear.SETS]
 
 
 def stance():  # 只給預覽圖用
@@ -785,11 +818,15 @@ elif PART == 'looks':  # 捏臉示範：臉型、眼型、髮型、顏色任意�
         for o in set(scene.objects) - old:
             o.matrix_world = Matrix.Translation((i * 2.0, 0, 0)) @ Matrix.Rotation(.42, 4, 'Z')
     render([((3.0, 0, .42), 0, 0, 8.0, 2400, 800)], [1.2])
-elif PART == 'body':
+elif PART == 'body' or WEAR and not GAME_MODE:
     body()
     stance()
     T = (0, 0, 5.2)
-    render([(T, .25, .02, 11.4, 900, 1200), (T, -.65, .04, 11.4, 900, 1200), (T, PI * .86, .05, 11.4, 900, 1200), ((0, 0, 8.3), .3, .02, 4.2, 900, 1200)], [1.7, 1.7, 1.7, 1.0])
+    near = [((0, .2, 8.9), PI * (.80 if 'crown' in PART else 1.12), .0, 3.0, 900, 1200), ((0, 0, 6.6), .3, .05, 4.4, 900, 1200), ((0, -.2, 1.5), .55, .22, 3.6, 900, 1200), ((.2, -.6, 4.6), -.5, .05, 5.2, 900, 1200)]
+    if os.environ.get('NEAR'):  # 細節：後腦、胸口、鞋、腰
+        render(near, [.8, 1.0, 1.0, 1.0])
+    else:
+        render([(T, .25, .02, 11.4, 900, 1200), (T, -.65, .04, 11.4, 900, 1200), (T, PI * .86, .05, 11.4, 900, 1200), ((0, 0, 8.3), .3, .02, 4.2, 900, 1200)], [1.7, 1.7, 1.7, 1.0])
 elif PART == 'faces':  # 比較臉型用：每列一種，正面、斜側、側面
     mixes = [(FACE, 0), (FACE, 1.0)]
     for i, (f, jw) in enumerate(mixes):

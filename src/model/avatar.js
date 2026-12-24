@@ -9,9 +9,9 @@ import { skirtSwing, legDrop, tipTilt } from '../logic/avatarCloth.js';
 
 const COLOR = {
   suit: 0x2c3550, white: 0xf3f0e8, teal: 0x2a9fbd, red: 0xd63d2e, gold: 0xe3b04a, eye: 0xffffff,
-  steel: 0x9aa8b8, iron: 0x56616f, violet: 0x453a66, leather: 0x6d4a35, straw: 0xdcbb74, jadeite: 0x7cc9a0, clay: 0xb99a80, clayDark: 0x6e4c3b, bronze: 0x5f8f78, robe: 0x2a2836, silver: 0xc3d2de,
+  steel: 0x9aa8b8, iron: 0x56616f, violet: 0x453a66, leather: 0x6d4a35, straw: 0xdcbb74,
 };
-const FLAT = { ink: INK, glow: 0x9af2ff, ember: 0xff8a3c, jade: 0x4dffc0 };
+const FLAT = { ink: INK, glow: 0x9af2ff, ember: 0xff8a3c };
 // 可以自訂的顏色，順序和 export_avatar.py 的 SLOT 相同。之後的捏臉直接改這裡：avatar.paint({ hair: 0x... })
 export const LOOK = { skin: 0xf8dcc8, hair: 0xc6d4ee, hairDeep: 0x8fa4d0, iris: 0x35b4ec, irisDeep: 0x14508c, irisLight: 0xb1e2f8, brow: 0x5d70a6 };
 const URL_ = new URL('../../models/avatar.glb', import.meta.url).href;
@@ -69,12 +69,12 @@ export const BONES = [
   ['weapon0', 'hand0', -0.0786, 0.4435, 0], ['weapon1', 'hand1', 0.0786, 0.4435, 0], ['tail2', 'tail1', 0, 0.7886, -0.0851],
 ];
 // 舊裝備是照舊身材做的：接到新關節時，照新身材縮放、挪位
-const REACH = { sword: 0.53, qin: 0.68, twin: 0.4, spear: 0.82 }; // 手到刃尖的長度
+const REACH = { sword: 0.53, qin: 0.67, twin: 0.4, spear: 0.82 }; // 手到刃尖的長度
 const FIT = { head: [0.9, 0.96, 0.92, 0, 0.004, 0], chest: [0.92, 0.98, 0.95, 0, 0, 0], body: [0.98, 1, 1, 0, -0.01, 0], arm: [0.95, 0.9, 1, 0, 0, 0], elbow: [1, 0.86, 1, 0, 0, 0], leg: [1, 0.96, 1, 0, 0, 0], knee: [1, 1.05, 1, 0, 0, 0], foot: [1, 1.1, 1, 0, -0.006, 0], hem: [1, 1, 1, 0, -0.01, 0], weapon: [1, 1, 1, 0, 0, 0] };
 
 export function makeAvatar(scene, height = 1.7) {
   const root = new THREE.Group(), rig = new THREE.Group(); rig.scale.setScalar(height); root.add(rig);
-  const { M, outline, joint, add, flush } = makeKit({ toon: COLOR, flat: FLAT, double: ['white', 'teal', 'red', 'violet', 'robe', 'silver', 'glow', 'ember', 'jade'], bare: ['eye', 'glow', 'ember', 'jade'] });
+  const { M, outline, joint, add, flush } = makeKit({ toon: COLOR, flat: FLAT, double: ['white', 'teal', 'red', 'violet', 'glow', 'ember'], bare: ['eye', 'glow', 'ember'] });
   const pos = Object.fromEntries(BONES.map(([n, , ...p]) => [n, p])), B = {}, list = [], inverse = [];
   for (const [n, parent, x, y, z] of BONES) {
     const b = new THREE.Bone(), o = parent ? pos[parent] : [0, 0, 0]; b.name = n; b.position.set(x - o[0], y - o[1], z - o[2]);
@@ -117,10 +117,6 @@ export function makeAvatar(scene, height = 1.7) {
   const grip = (at, i) => { const g = at(J.weapon[i]); g.rotation.x = PI / 2; return g; }; // 靜止時刃朝前
   const BUILD = {
     weapon: {
-      qin(at) { // 秦銅長劍：細長青銅刃、玉光劍脊
-        const g = grip(at, 0); g.rotation.y = PI / 2; add(g, 'robe', cyl(0.0088, 0.0088, 0.11, 8), [0, -0.012, 0]); add(g, 'gold', cyl(0.018, 0.013, 0.014, 10), [0, -0.07, 0]);
-        add(g, 'gold', box(0.078, 0.022, 0.026), [0, 0.05, 0]); add(g, 'jade', ball(0.008, 8, 6), [0, 0.05, 0.013]); add(g, 'bronze', blade(0.028, 0.6, 0.14), [0, 0.056, 0]); add(g, 'jade', box(0.0055, 0.42, 0.0185), [0, 0.27, 0]);
-      },
       twin(at) {
         sides((s, i) => {
           const g = grip(at, i);
@@ -140,12 +136,6 @@ export function makeAvatar(scene, height = 1.7) {
       },
     },
     head: {
-      crown(at) { // 十二旒冠：較輕巧的冕冠，前後垂珠
-        const g = at(J.head); add(g, 'robe', cyl(0.07, 0.0775, 0.05, 18), [0, 0.158, -0.012]); add(g, 'gold', torus(0.0775, 0.006, 28), [0, 0.136, -0.012], [PI / 2, 0, 0], [0.98, 1, 1]);
-        add(g, 'robe', box(0.135, 0.011, 0.235), [0, 0.19, -0.008], [0.07, 0, 0]); for (const s of [-1, 1]) { add(g, 'gold', box(0.007, 0.017, 0.238), [s * 0.068, 0.19, -0.008], [0.07, 0, 0]); add(g, 'gold', box(0.143, 0.017, 0.007), [0, 0.19 - s * 0.0082, -0.008 + s * 0.118], [0.07, 0, 0]); add(g, 'red', box(0.004, 0.1, 0.004), [s * 0.07, 0.09, 0.012], [0, 0, s * 0.05]); }
-        add(g, 'jade', ball(0.009, 8, 6), [0, 0.142, 0.068], [0, 0, 0], [1, 1.3, 0.6]);
-        for (const s of [-1, 1]) for (let i = 0; i < 6; i++) for (let n = 0; n < (s > 0 ? 3 : 6); n++) add(g, n % 3 === 2 ? 'red' : 'eye', ball(0.0045, 6, 4), [(i - 2.5) * 0.022, 0.172 - s * 0.008 - n * 0.0125, -0.008 + s * 0.112]);
-      },
       helm(at) {
         const g = at(J.head); add(g, 'iron', new THREE.SphereGeometry(0.087, 20, 8, 0, PI * 2, 0, PI * 0.47), [0, 0.103, -0.01], [-0.1, 0, 0], [0.96, 0.98, 1]);
         add(g, 'gold', torus(0.0855, 0.006, 32), [0, 0.112, -0.01], [PI / 2 - 0.1, 0, 0], [0.96, 1, 1]);
@@ -162,18 +152,6 @@ export function makeAvatar(scene, height = 1.7) {
       },
     },
     body: {
-      clay(at) { // 兵馬俑札甲：陶色甲片、青銅釘、玉光裂痕
-        const c = at(J.chest), b = at(J.body);
-        add(c, 'robe', cyl(0.112, 0.08, 0.185, 16), [0, 0.093, 0], [0, 0, 0], [1.05, 1, 0.74]); add(c, 'robe', ball(0.112), [0, 0.182, 0], [0, 0, 0], [1.05, 0.3, 0.74]);
-        for (let r = 0; r < 4; r++) for (let n = -3; n <= 3; n++) { if (!r && Math.abs(n) < 1) continue; const a = n * 0.36, R = 0.109 - r * 0.007; add(c, (r + n) % 2 ? 'clay' : 'clayDark', box(0.036, 0.044, 0.01), [Math.sin(a) * R * 1.07, 0.152 - r * 0.037, Math.cos(a) * R * 0.79], [0.14, a, 0]); add(c, 'bronze', ball(0.0045, 6, 4), [Math.sin(a) * (R + 0.007) * 1.07, 0.162 - r * 0.037, Math.cos(a) * (R + 0.009) * 0.79]); }
-        add(c, 'jade', new THREE.OctahedronGeometry(0.014), [0, 0.15, 0.086], [0, 0, 0], [0.9, 1.4, 0.6]);
-        add(b, 'red', cyl(0.087, 0.09, 0.045, 16), [0, 0.07, 0], [0, 0, 0], [1.07, 1, 0.82]); add(b, 'bronze', cyl(0.024, 0.024, 0.014, 8), [0, 0.07, 0.076], [PI / 2, 0, 0]); add(b, 'jade', ball(0.009, 8, 6), [0, 0.07, 0.084]);
-        halfHem(at, 'robe', 'bronze', 0.088, 0.14, 0.22, 0.4);
-        sides((s, i) => { const a = at(J.arm[i]), e = at(J.elbow[i]);
-          for (let n = 0; n < 3; n++) add(a, n % 2 ? 'clayDark' : 'clay', new THREE.SphereGeometry(0.06 - n * 0.004, 14, 6, 0, PI * 2, 0, PI / 2), [s * (0.006 + n * 0.008), 0.002 - n * 0.029, 0], [0, 0, -s * 0.3], [1, 0.78, 1.05]);
-          add(a, 'robe', cyl(0.038, 0.034, 0.14, 12), [0, -0.09, 0]); add(e, 'clay', cyl(0.035, 0.028, 0.11, 10), [0, -0.085, 0]); add(e, 'bronze', torus(0.0345, 0.0045, 16), [0, -0.033, 0], [PI / 2, 0, 0]);
-          for (const [x, y, r] of [[0.004, -0.06, 0.4], [-0.002, -0.08, -0.5], [0.005, -0.1, 0.4]]) add(e, 'jade', box(0.0045, 0.025, 0.005), [x, y, 0.0325], [0.06, 0, r]); });
-      },
       plate(at) {
         const c = at(J.chest), b = at(J.body);
         add(c, 'iron', cyl(0.119, 0.088, 0.18, 16), [0, 0.095, 0], [0, 0, 0], [1.05, 1, 0.78]); add(c, 'iron', ball(0.119), [0, 0.18, 0], [0, 0, 0], [1.05, 0.28, 0.78]);
@@ -200,9 +178,6 @@ export function makeAvatar(scene, height = 1.7) {
       },
     },
     feet: {
-      mercury: at => sides((s, i) => { const k = at(J.knee[i]), f = at(J.foot[i]);
-        add(k, 'robe', cyl(0.041, 0.033, 0.12, 12), [0, -0.148, 0]); add(k, 'silver', torus(0.042, 0.007, 18), [0, -0.09, 0], [PI / 2, 0, 0]); add(k, 'silver', torus(0.038, 0.005, 18), [0, -0.13, 0], [PI / 2 + 0.3, 0, 0]);
-        add(f, 'robe', box(0.055, 0.03, 0.11), [0, -0.018, 0.022]); add(f, 'silver', box(0.061, 0.012, 0.125), [0, -0.034, 0.024]); for (const [x, y, z, r] of [[0.036, 0.012, 0, 0.011], [0.042, 0.034, -0.02, 0.007], [0.033, -0.012, -0.03, 0.008]]) add(f, 'silver', ball(r, 10, 8), [s * x, y, z]); }),
       iron: at => sides((s, i) => { const k = at(J.knee[i]), f = at(J.foot[i]);
         add(k, 'iron', cyl(0.047, 0.037, 0.17, 10), [0, -0.12, 0]); add(k, 'steel', box(0.04, 0.14, 0.014), [0, -0.11, 0.04], [0.06, 0, 0]); add(k, 'gold', cone(0.034, 0.055, 5), [0, -0.012, 0.036], [0.15, 0, 0], [1, 1, 0.6]);
         add(f, 'iron', box(0.066, 0.036, 0.1), [0, -0.018, 0.012]); for (let n = 0; n < 2; n++) add(f, 'steel', box(0.064 - n * 0.008, 0.028 - n * 0.006, 0.032), [0, -0.022 - n * 0.003, 0.07 + n * 0.026]); add(f, 'ink', box(0.068, 0.008, 0.14), [0, -0.036, 0.03]); }),
@@ -212,7 +187,6 @@ export function makeAvatar(scene, height = 1.7) {
         add(f, 'red', box(0.05, 0.032, 0.09), [0, -0.018, 0.012]); add(f, 'red', cone(0.027, 0.06, 6), [0, -0.022, 0.082], [PI / 2, 0, 0], [0.95, 1, 0.6]); add(f, 'ink', box(0.052, 0.007, 0.11), [0, -0.036, 0.018]); }),
     },
     charm: { // 掛在左腰，跟著左側下襬擺動
-      seal(at) { const g = at(J.hem[1]); add(g, 'gold', box(0.004, 0.06, 0.004), [0.085, -0.025, 0.084]); add(g, 'jadeite', box(0.04, 0.026, 0.04), [0.086, -0.082, 0.092], [0, 0.5, 0]); add(g, 'gold', box(0.043, 0.008, 0.043), [0.086, -0.098, 0.092], [0, 0.5, 0]); add(g, 'jadeite', ball(0.013, 10, 8), [0.086, -0.064, 0.092]); add(g, 'red', cone(0.008, 0.06, 6), [0.086, -0.135, 0.092]); },
       flame(at) { const g = at(J.hem[1]); add(g, 'gold', box(0.052, 0.012, 0.01), [0.085, -0.028, 0.09], [0, 0.5, 0]); add(g, 'red', box(0.046, 0.115, 0.005), [0.088, -0.09, 0.098], [-0.1, 0.5, 0]); add(g, 'ember', cone(0.013, 0.05, 5), [0.09, -0.078, 0.103], [0, 0.5, 0], [1, 1, 0.25]); add(g, 'ember', box(0.03, 0.005, 0.004), [0.092, -0.12, 0.105], [-0.1, 0.5, 0]); },
       bell(at) { const g = at(J.hem[1]); add(g, 'teal', box(0.004, 0.06, 0.004), [0.085, -0.025, 0.084]); for (const [x, y] of [[0, 0], [0.03, 0.026]]) { add(g, 'gold', cyl(0.008, 0.021, 0.034, 10), [0.085 + x, -0.07 + y, 0.09 - x * 0.7]); add(g, 'gold', ball(0.006, 8, 6), [0.085 + x, -0.092 + y, 0.09 - x * 0.7]); add(g, 'teal', box(0.012, 0.05, 0.003), [0.085 + x, -0.122 + y, 0.09 - x * 0.7]); } },
     },
@@ -266,7 +240,6 @@ export function makeAvatar(scene, height = 1.7) {
         ease(B['tail' + i], [0.02, 0.05, 0.05][i] + wind * [0.55, 0.15, -0.1][i] + (i ? 0 : 0.4 * Math.max(0, -lean)) + Math.sin(t * 2.2 - i * 0.9) * 0.04 + Math.sin(t * 9 - i) * 0.05 * wind, Math.sin(t * 1.6 - i * 0.8) * 0.05);
         for (const [n, s] of [['A', -1], ['B', 1]]) ease(B[`scarf${n}${i}`], wind * [0.5, 0.12, -0.1][i] + (i ? 0 : 0.5 * Math.max(0, -lean)) + Math.sin(t * 2 - i * 1.1 + s) * 0.05 + Math.sin(t * 11 - i * 1.3 + s) * 0.08 * wind, s * (i ? 0 : 0.03) + Math.sin(t * 1.7 - i + s * 2) * 0.04);
       }
-      M.jade.color.set(FLAT.jade).multiplyScalar(0.9 + Math.sin(t * 3 + 1) * 0.1);
       M.glow.color.set(FLAT.glow).multiplyScalar(0.9 + Math.sin(t * 3) * 0.1); U.uGlow.value.setScalar(0.92 + Math.sin(t * 3) * 0.08);
     },
   };

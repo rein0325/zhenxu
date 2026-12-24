@@ -1,5 +1,5 @@
 # Blender 建模的共用工具：三階色材質、髮束與布料、手勢、預覽圖。qin.py（始皇）與 avatar.py（分身）都用它。
-import bpy, sys, math, random
+import bpy, bmesh, sys, math, random
 import numpy as np
 from mathutils import Vector, Matrix
 from mathutils.bvhtree import BVHTree
@@ -270,6 +270,12 @@ def sheet(name, rows, mat, inner, thick=.05, line=.007):
     """有厚度、內外不同色的布"""
     o = obj(name, *grid(rows, closed=False, caps=False), mat, line)
     o.data.materials.append(MATS[inner])
+    if all((V(r[0]) - V(r[-1])).length < 1e-4 for r in rows):  # 捲成筒的布（袖子）：縫起來，接縫才不會有一條描邊
+        b = bmesh.new()
+        b.from_mesh(o.data)
+        bmesh.ops.remove_doubles(b, verts=b.verts[:], dist=1e-4)
+        b.to_mesh(o.data)
+        b.free()
     m = o.modifiers.new('thick', 'SOLIDIFY')
     m.thickness, m.offset, m.material_offset = thick, -1, 1
     dg = bpy.context.evaluated_depsgraph_get()

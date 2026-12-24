@@ -9,8 +9,8 @@ from export_game import tris, normals, outward, bvh, reduce
 TOL = .008  # 容許誤差（身高 = 10）
 FINE = dict(head=.0028, hand=.005, eyeWhite=.0015, eyeShade=.0015, irisDeep=.0015, iris=.0015, glint=.0015, pupil=.0015, shine=.0015, lash=.0015, lashLow=.0015, crease=.0015, brow=.002, nose=.001, mouth=.001,
             starGem=.003, circlet=.004, circletWing=.004, feather=.005, featherGem=.004, buckle=.006, buckleGem=.004, studGem=.004, stud=.005, kneeGem=.005, swordgem=.004, guard=.005, pommel=.005, jade=.005, scalp=.006, uparm=.012, forearm=.012, suit=.014, hips=.02, cord=.006, lapelLine=.006, strap=.007, tie=.006)
-KEEP = {'hair', 'hairBack', 'hairTail', 'skirt', 'skirtTrim', 'skirtLine', 'scarfTail', 'scarfEnd', 'edge', 'blade', 'fuller'}  # 髮絲與會彎的布已經用省的格線做
-METAL, SHINY, GLOW, FLAT = {'gold', 'steel'}, {'teal', 'navy', 'jade'}, {'glow'}, {'eyeWhite', 'eyeShade', 'shine', 'ink', 'iris', 'irisDeep', 'irisLight', 'browInk', 'mouth', 'nose'}
+KEEP = {'lamella', 'tasset', 'shoulder', 'thread', 'board', 'hair', 'hairBack', 'hairTail', 'skirt', 'skirtTrim', 'skirtLine', 'scarfTail', 'scarfEnd', 'edge', 'blade', 'fuller'}  # 髮絲與會彎的布已經用省的格線做
+METAL, SHINY, GLOW, FLAT = {'gold', 'steel', 'bronze', 'bronzeEdge', 'silver'}, {'teal', 'navy', 'jade', 'lacquer'}, {'glow', 'jadeGlow'}, {'eyeWhite', 'eyeShade', 'shine', 'ink', 'iris', 'irisDeep', 'irisLight', 'browInk', 'mouth', 'nose'}
 SLOT = dict(skin=1, face=1, strand=2, hair=2, hairDeep=3, iris=4, irisDeep=5, irisLight=6, browInk=7)  # 0 是固定顏色
 smooth = lambda a, b, v: (lambda t: t * t * (3 - 2 * t))(min(1, max(0, (v - a) / (b - a))))
 
@@ -23,11 +23,11 @@ def bend(name, parent, p):
     """這個點跟著哪些骨頭動：關節附近漸變，衣服彎起來才不會斷開"""
     two = lambda a, b, t: [(a, 1 - t), (b, t)]
     i = parent[-1]
-    if name in ('skirt', 'skirtTrim', 'skirtLine'):
+    if name in ('skirt', 'skirtTrim', 'skirtLine', 'tasset'):
         t = smooth(5.50, 4.55, p.z)
         f = smooth(.35, -.35, p.y / math.hypot(p.x, p.y))
         return [('body', 1 - t), ('hemF' + i, t * f), ('hemB' + i, t * (1 - f))]
-    if name in ('string', 'jade', 'tassel'):
+    if name in ('string', 'jade', 'tassel') or name.startswith('seal'):
         return [('charm', 1)]
     if name in ('scarfTail', 'scarfEnd'):
         s = 'scarfA' if p.x < 0 or name == 'x' else 'scarfB'
@@ -36,7 +36,7 @@ def bend(name, parent, p):
         return chain('tail', p)
     if name in ('grip', 'pommel', 'guard', 'swordgem', 'edge', 'fuller', 'blade'):
         return [('weapon' + i, 1)]
-    if name in ('sleeveTop', 'uparm', 'sleeve', 'sleeveLine', 'forearm'):
+    if name in ('sleeveTop', 'uparm', 'sleeve', 'sleeveLine', 'forearm', 'bracerCloth'):
         return two('arm' + i, 'elbow' + i, smooth(6.68, 5.88, p.z))
     if name in ('thigh', 'knee'):
         return two('leg' + i, 'knee' + i, smooth(3.25, 2.45, p.z))
@@ -44,7 +44,7 @@ def bend(name, parent, p):
         a = smooth(3.25, 2.45, p.z)
         b = smooth(.75, .42, p.z)
         return [('leg' + i, 1 - a), ('knee' + i, a * (1 - b)), ('foot' + i, a * b)]
-    if name in ('coat', 'suit', 'lapel', 'lapelLine'):
+    if name in ('coat', 'suit', 'lapel', 'lapelLine', 'lamella', 'crackChest'):
         return two('body', 'chest', smooth(5.60, 6.30, p.z))
     if name == 'neck':
         return two('chest', 'head', smooth(8.15, 8.55, p.z))
@@ -116,7 +116,7 @@ def run(q, out):
     pieces, total, count = {}, [0, 0], {}
     for o in objs:
         n, hi = base(o), o.data
-        if n not in ('head', 'hand'):
+        if n not in ('head', 'hand') and not o.get('aimed'):  # aimed：建模時已指定朝外的面
             outward(hi)
         before = tris(hi)
         me, err = (hi, 0) if n in KEEP else slim(o, FINE.get(n, TOL))

@@ -28,6 +28,9 @@ export function makeBattle({ scene, boss, avatar, fx }) {
 
   // 揮擊的弧光：大小等於武器的攻擊距離，看得出打不打得到
   const trail = new THREE.Mesh(flat(new THREE.RingGeometry(0.6, 1, 32, 1, -PI / 2 - 1.05, 2.1)), new THREE.MeshBasicMaterial({ color: 0x9af2ff, transparent: true, depthWrite: false, side: THREE.DoubleSide })); trail.visible = false; trail.rotation.order = 'YXZ'; scene.add(trail);
+  // 弧光常常落在始皇身體裡面：比深度時當作近一公尺，就會蓋過始皇，但還是在分身後面
+  trail.material.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+    vec4 nearer = projectionMatrix * vec4(mvPosition.xy, min(mvPosition.z + 1.0, -0.2), 1.0); gl_Position.z = nearer.z / nearer.w * gl_Position.w;`); };
   function drawTrail(a, S, dt) {
     if (a.state === 'attack' && a.t >= S.hitAt && a.t - dt < S.hitAt) trailT = 0;
     trailT += dt * 6; trail.visible = trailT < 1; if (!trail.visible) return;

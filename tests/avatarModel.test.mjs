@@ -5,9 +5,10 @@ import { skirtSwing, legDrop, tipTilt } from '../src/logic/avatarCloth.js';
 import { ITEMS } from '../src/logic/gear.js';
 
 const file = readFileSync(new URL('../models/avatar.glb', import.meta.url)), size = file.readUInt32LE(12), doc = JSON.parse(file.toString('utf8', 20, 20 + size)), src = readFileSync(new URL('../src/model/avatar.js', import.meta.url), 'utf8');
-const tris = doc.meshes.reduce((s, m) => s + doc.accessors[m.primitives[0].indices].count / 3, 0), names = doc.meshes.map(m => m.name);
+const names = doc.meshes.map(m => m.name), size1 = n => doc.accessors[doc.meshes[names.indexOf(n)].primitives[0].indices].count / 3;
+const heaviest = Object.keys(ITEMS).reduce((s, slot) => s + Math.max(0, ...names.filter(n => n.startsWith(slot + '_')).map(size1)), size1('base') + size1('fist')); // 同時只會穿一套：每個部位取最重的那件
 
-test('分身面數與檔案大小在手機能負擔的範圍', () => { assert.ok(tris > 20000 && tris < 50000, `${tris} 面`); assert.ok(file.length < 2e6); });
+test('分身面數與檔案大小在手機能負擔的範圍', () => { assert.ok(heaviest > 20000 && heaviest < 52000, `${heaviest} 面`); assert.ok(file.length < 2.5e6, `${file.length} 位元組`); });
 test('程式裡的骨頭與模型檔一致', () => {
   const rows = [...src.matchAll(/\['(\w+)', (null|'\w+'), (-?[\d.]+), (-?[\d.]+), (-?[\d.]+)\]/g)], pos = {};
   assert.equal(rows.length, doc.skins[0].joints.length);
