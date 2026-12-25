@@ -49,12 +49,12 @@ function group(sel) {
   }
   return new Float32Array(out);
 }
-const each = (ids, test) => ids.map(n => [n, test]), BODY = ['body_robe', 'body_clay'], FEET = ['feet_cloud', 'feet_mercury'], SWORD = each(['weapon_sword', 'weapon_qin'], 'weapon0');
+const each = (ids, test) => ids.map(n => [n, test]), ids = s => Object.keys(ITEMS[s]).map(id => `${s}_${id}`), BODY = ids('body'), FEET = ids('feet'), HATS = ids('head'), SWORD = each(ids('weapon'), 'weapon.');
 const LEGS = [['base', 'leg.|knee.'], ...each(FEET, 'knee.|foot.')], SKIRT = each(BODY, 'hem..'), HANDS = [['base', 'hand0'], ['palm', 'hand1'], ['fist', 'hand1']], TRUNK = each(BODY, 'chest|body|hem..'), SLEEVE = each(BODY, 'elbow.');
-const PAIRS = { 腿穿下襬: [LEGS, SKIRT], 手碰身體: [HANDS, TRUNK], 袖碰身體: [SLEEVE, TRUNK], 劍碰身體: [SWORD, [...TRUNK, ...LEGS]], 劍碰頭: [SWORD, [['base', 'head|tail.'], ['head_crown', 'head']]], 圍巾碰身體: [[['base', 'scarf.[12]']], TRUNK], 手碰頭: [HANDS, [['base', 'head']]], 冠碰身體: [[['head_crown', 'head']], [...TRUNK, ...each(BODY, 'arm.')]] };
+const PAIRS = { 腿穿下襬: [LEGS, SKIRT], 手碰身體: [HANDS, TRUNK], 袖碰身體: [SLEEVE, TRUNK], 劍碰身體: [SWORD, [...TRUNK, ...LEGS]], 劍碰頭: [SWORD, [['base', 'head|tail.'], ...each(HATS, 'head')]], 圍巾碰身體: [[['base', 'scarf.[12]']], TRUNK], 手碰頭: [HANDS, [['base', 'head']]], 頭飾碰身體: [each(HATS, 'head'), [...TRUNK, ...each(BODY, 'arm.')]], 飾品碰身體: [each(ids('charm'), 'charm'), [...TRUNK, ...LEGS]], 馬尾碰帽子: [[['base', 'tail.']], each(HATS, 'head')] };
 function measure() {
   cache.clear(); scene.updateMatrixWorld(true); const out = {}; for (const [k, [a, b]] of Object.entries(PAIRS)) { const n = hits(group(a), group(b)); if (n) out[k] = n; }
-  if (av.root.rotation.x === 0) { let low = 0; const f = group([...SWORD, ...each(FEET, 'foot.')]); const v = new THREE.Vector3(); for (let i = 0; i < f.length; i += 3) { v.set(f[i], f[i + 1], f[i + 2]).applyMatrix4(av.blocks.base[0].matrixWorld); low = Math.min(low, v.y); } if (low < -0.01) out['低於地面（千分之身高）'] = Math.round(-low * 1000);
+  if (av.root.rotation.x === 0) for (const [who, sel] of [['武器', SWORD], ['腳', each(FEET, 'foot.')]]) { let low = 0; const f = group(sel); const v = new THREE.Vector3(); for (let i = 0; i < f.length; i += 3) { v.set(f[i], f[i + 1], f[i + 2]).applyMatrix4(av.blocks.base[0].matrixWorld); low = Math.min(low, v.y); } if (low < -0.01) out[who + '低於地面（千分之身高）'] = Math.round(-low * 1000);
     low = 0; const h = group(SKIRT); for (let i = 0; i < h.length; i += 3) low = Math.min(low, v.set(h[i], h[i + 1], h[i + 2]).applyMatrix4(av.blocks.base[0].matrixWorld).y); if (low < -0.01) out['下襬低於地面（千分之身高）'] = Math.round(-low * 1000); }
   return out;
 }

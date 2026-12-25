@@ -8,9 +8,10 @@ from export_game import tris, normals, outward, bvh, reduce
 
 TOL = .008  # 容許誤差（身高 = 10）
 FINE = dict(head=.0028, hand=.005, eyeWhite=.0015, eyeShade=.0015, irisDeep=.0015, iris=.0015, glint=.0015, pupil=.0015, shine=.0015, lash=.0015, lashLow=.0015, crease=.0015, brow=.002, nose=.001, mouth=.001,
-            starGem=.003, circlet=.004, circletWing=.004, feather=.005, featherGem=.004, buckle=.006, buckleGem=.004, studGem=.004, stud=.005, kneeGem=.005, swordgem=.004, guard=.005, pommel=.005, jade=.005, scalp=.006, uparm=.012, forearm=.012, suit=.014, hips=.02, cord=.006, lapelLine=.006, strap=.007, tie=.006)
+            starGem=.003, circlet=.004, circletWing=.004, feather=.005, featherGem=.006, buckle=.006, buckleGem=.004, studGem=.007, kneeGem=.005, guard=.009, pommel=.010, jade=.005, scalp=.006, uparm=.012, forearm=.012, suit=.014, hips=.02, cord=.006, lapelLine=.006, strap=.011, tie=.006,
+            rim=.015, crownRim=.012, stream=.013, bell=.012, hatRing=.014, hatRibs=.012, greaveRim=.013, greaveMark=.012, bootTrim=.012, toeRim=.012, beltrim=.012, grip=.011, bead=.012, shoe=.013, sole=.014, boot=.012, greave=.011, toecap=.013, stud=.010, swordgem=.007, belt=.012, wrap=.012, bracer=.012, pauldron=.010)
 KEEP = {'lamella', 'tasset', 'shoulder', 'thread', 'board', 'hair', 'hairBack', 'hairTail', 'skirt', 'skirtTrim', 'skirtLine', 'scarfTail', 'scarfEnd', 'edge', 'blade', 'fuller'}  # 髮絲與會彎的布已經用省的格線做
-METAL, SHINY, GLOW, FLAT = {'gold', 'steel', 'bronze', 'bronzeEdge', 'silver'}, {'teal', 'navy', 'jade', 'lacquer'}, {'glow', 'jadeGlow'}, {'eyeWhite', 'eyeShade', 'shine', 'ink', 'iris', 'irisDeep', 'irisLight', 'browInk', 'mouth', 'nose'}
+METAL, SHINY, GLOW, FLAT = {'gold', 'steel', 'bronze', 'bronzeEdge', 'silver', 'iron', 'ironLight'}, {'teal', 'navy', 'jade', 'lacquer', 'moon', 'wood'}, {'glow', 'jadeGlow', 'ember', 'emberCore'}, {'eyeWhite', 'eyeShade', 'shine', 'ink', 'iris', 'irisDeep', 'irisLight', 'browInk', 'mouth', 'nose'}
 SLOT = dict(skin=1, face=1, strand=2, hair=2, hairDeep=3, iris=4, irisDeep=5, irisLight=6, browInk=7)  # 0 是固定顏色
 smooth = lambda a, b, v: (lambda t: t * t * (3 - 2 * t))(min(1, max(0, (v - a) / (b - a))))
 
@@ -27,7 +28,7 @@ def bend(name, parent, p):
         t = smooth(5.50, 4.55, p.z)
         f = smooth(.35, -.35, p.y / math.hypot(p.x, p.y))
         return [('body', 1 - t), ('hemF' + i, t * f), ('hemB' + i, t * (1 - f))]
-    if name in ('string', 'jade', 'tassel') or name.startswith('seal'):
+    if name in ('string', 'jade', 'tassel') or name.startswith(('seal', 'charm')):
         return [('charm', 1)]
     if name in ('scarfTail', 'scarfEnd'):
         s = 'scarfA' if p.x < 0 or name == 'x' else 'scarfB'

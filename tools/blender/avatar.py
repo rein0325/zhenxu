@@ -499,12 +499,13 @@ def hands(extra=False):
     for i, s in enumerate((-1, 1)):
         if extra and not i:
             continue
-        thumb = ((.55, .55, -.62), (.35, .60, -.75), (.10, .62, -.80)) if i and not extra else ((.60, .62, -.50), (-.05, .78, -.62), (-.62, .62, -.48))
-        me, P, Q, W, uniq, joints, tips, org = hand_shape(ease if i and not extra else fist, thumb, .5 if i and not extra else .12, 1.0, 4 if i and not extra else 8)
+        closed = extra or not i or 'weapon_twin' in WEAR and not GAME_MODE  # 左手只有拿雙刀時握拳
+        thumb = ((.55, .55, -.62), (.35, .60, -.75), (.10, .62, -.80)) if not closed else ((.60, .62, -.50), (-.05, .78, -.62), (-.62, .62, -.48))
+        me, P, Q, W, uniq, joints, tips, org = hand_shape(fist if closed else ease, thumb, .12 if closed else .5, 1.0, 8 if closed else 4)
         with On(f'hand{i}'):
             M = Matrix.Translation(JN[f'hand{i}']) @ Matrix.Rotation(s * PI / 2, 4, 'Z') @ Matrix.Diagonal((-s, 1, 1, 1)) @ Matrix.Scale(5.4, 4)
             M3, Mt = np.array(M.to_3x3()), np.array(M.translation)
-            go = lambda p: (np.asarray(p) - org) @ M3.T + Mt
+            go = lambda p, org=org, M3=M3, Mt=Mt: (np.asarray(p) - org) @ M3.T + Mt  # 先記住這隻手的位置，迴圈換手後才不會跟著變
             put(me, go(Q))
             if i:
                 me.flip_normals()
@@ -517,12 +518,13 @@ def hands(extra=False):
                 f.material_index = int(all(glove[v] for v in f.vertices))
             if not i:
                 curl = np.mean([Q[W[uniq.index((f, k))] > .6].mean(0) for f in ('index', 'middle', 'ring') for k in (0, 1, 2)], axis=0)
-                G = lambda x, y=0, z=0: V(go((1.43 + x, curl[1] + y, curl[2] + z)))
+                G = lambda x, y=0, z=0, go=go, curl=curl: V(go((1.43 + x, curl[1] + y, curl[2] + z)))
+                globals()['GRIP_AT'] = G
                 globals()['GRIP'] = tuple(G(0))  # 握把中心，武器骨頭的位置
                 sword(G)
                 for n in WEAR:
                     if n.startswith('weapon_'):
-                        piece(n, lambda: avatar_gear.SETS[n][1](G))
+                        piece(n, lambda: SETS[n][1](G))
 
 
 def sword(G):  # 青鋒長劍：G(沿劍身, 厚度, 寬度)
@@ -763,7 +765,10 @@ def body(**look):
     piece('body_robe', outfit_robe)
     piece('charm_jade', pendant)
     for n in WEAR:
-        where, make = avatar_gear.SETS[n]
+        where, make = SETS[n]
+        if n == 'weapon_twin':
+            with On('hand1'):
+                piece(n, lambda: avatar_gear_common.twin_left(GRIP_AT))
         if where == 'head':
             with On('head', HEAD):
                 piece(n, make)
@@ -782,9 +787,11 @@ def body(**look):
                 bpy.data.objects.remove(o)
 
 
-import avatar_gear
+import avatar_gear, avatar_gear_common
 avatar_gear.setup(globals())
-WEAR = list(avatar_gear.SETS) if GAME_MODE else [n for n in PART.split(',') if n in avatar_gear.SETS]
+avatar_gear_common.setup(globals())
+SETS = {**avatar_gear.SETS, **avatar_gear_common.SETS}
+WEAR = list(SETS) if GAME_MODE else [n for n in PART.split(',') if n in SETS]
 
 
 def stance():  # 只給預覽圖用
@@ -802,6 +809,40 @@ def stance():  # 只給預覽圖用
     turn('knee1', .05)
     turn('hem0', -.04, .03)
     turn('hem1', .04, -.03)
+
+
+def showcase(name):
+    bpy.context.view_layer.update()
+    mine = [o for o in scene.objects if o.type == 'MESH' and o.get('piece') == name]
+    P = np.array([o.matrix_world @ v.co for o in mine for v in list(o.data.vertices)[::3]])
+    if name in ('weapon_twin',):  # 雙刀只拍右手那把
+        solo = [o for o in mine if o.parent == EMPTY['hand0']]
+        P = np.array([o.matrix_world @ v.co for o in solo for v in list(o.data.vertices)[::3]])
+    elif name.startswith('feet'):
+        solo = mine
+    else:
+        solo = mine
+    c = (P.max(0) + P.min(0)) / 2
+    r = float(np.linalg.norm(P - c, axis=1).max()) * 2.06
+    views = [(.45, .10), (-.9, .16), (PI - .5, .12)]
+    if name.startswith('weapon'):  # 對著武器的扁平面拍
+        w, U = np.linalg.eigh(np.cov((P - P.mean(0)).T))
+        d = U[:, 0] * (1 if U[1, 0] < 0 else -1)
+        yaw, pitch = math.atan2(d[0], -d[1]), math.asin(max(-1, min(1, d[2])))
+        views = [(yaw, pitch), (yaw + .8, pitch), (yaw, pitch)]
+    shots = [(tuple(c), y, p, r, 900, 900) for y, p in views]
+    if name.startswith('weapon'):  # 第三張靠近護手
+        g = [o for o in solo if o.name.startswith('guard')]
+        q = np.mean([o.matrix_world @ v.co for o in g for v in o.data.vertices], axis=0)
+        shots[2] = (tuple(q), *views[2], 2.6, 900, 900)
+    shots.append(((0, 0, 5.5), .32 if not name.startswith('charm') else .1, .03, 12.2 if name != 'weapon_spear' else 13, 900, 900))
+
+    def before(i):
+        for o in scene.objects:
+            if o.type == 'MESH':
+                o.hide_render = i < 3 and o not in solo
+    k = r / 4.4
+    render(shots, [max(.35, k), max(.35, k), .7 if name.startswith('weapon') else max(.35, k), 1.7], before, 2)
 
 
 if PART == 'head':
@@ -822,6 +863,9 @@ elif PART == 'body' or WEAR and not GAME_MODE:
     body()
     stance()
     T = (0, 0, 5.2)
+    if os.environ.get('ITEM'):  # 單件展示：三個角度的單品，加上穿在身上的樣子
+        showcase(WEAR[0])
+        sys.exit()
     near = [((0, .2, 8.9), PI * (.80 if 'crown' in PART else 1.12), .0, 3.0, 900, 1200), ((0, 0, 6.6), .3, .05, 4.4, 900, 1200), ((0, -.2, 1.5), .55, .22, 3.6, 900, 1200), ((.2, -.6, 4.6), -.5, .05, 5.2, 900, 1200)]
     if os.environ.get('NEAR'):  # 細節：後腦、胸口、鞋、腰
         render(near, [.8, 1.0, 1.0, 1.0])

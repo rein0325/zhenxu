@@ -8,7 +8,7 @@ const file = readFileSync(new URL('../models/avatar.glb', import.meta.url)), siz
 const names = doc.meshes.map(m => m.name), size1 = n => doc.accessors[doc.meshes[names.indexOf(n)].primitives[0].indices].count / 3;
 const heaviest = Object.keys(ITEMS).reduce((s, slot) => s + Math.max(0, ...names.filter(n => n.startsWith(slot + '_')).map(size1)), size1('base') + size1('fist')); // 同時只會穿一套：每個部位取最重的那件
 
-test('分身面數與檔案大小在手機能負擔的範圍', () => { assert.ok(heaviest > 20000 && heaviest < 52000, `${heaviest} 面`); assert.ok(file.length < 2.5e6, `${file.length} 位元組`); });
+test('分身面數與檔案大小在手機能負擔的範圍', () => { assert.ok(heaviest > 20000 && heaviest < 52000, `${heaviest} 面`); assert.ok(file.length < 3.8e6, `${file.length} 位元組`); });
 test('程式裡的骨頭與模型檔一致', () => {
   const rows = [...src.matchAll(/\['(\w+)', (null|'\w+'), (-?[\d.]+), (-?[\d.]+), (-?[\d.]+)\]/g)], pos = {};
   assert.equal(rows.length, doc.skins[0].joints.length);
@@ -17,9 +17,9 @@ test('程式裡的骨頭與模型檔一致', () => {
     node.translation.forEach((v, k) => assert.ok(Math.abs(v + o[k] - pos[n][k]) < 1e-3, `${n} 位置不符`));
   });
 });
-test('每件裝備都有外觀：不是在模型檔裡，就是由程式拼出來，不會兩邊都有', () => {
-  const build = src.slice(src.indexOf('const BUILD = {'), src.indexOf('const built'));
-  for (const [slot, list] of Object.entries(ITEMS)) for (const id of Object.keys(list)) assert.notEqual(names.includes(`${slot}_${id}`), new RegExp(`^ {6}${id}(\\(at\\)|: at)`, 'm').test(build), `${slot}:${id}`);
+test('每件裝備在模型檔裡都有外觀，也沒有多出來的', () => {
+  const want = Object.entries(ITEMS).flatMap(([slot, list]) => Object.keys(list).map(id => `${slot}_${id}`));
+  assert.deepEqual(names.filter(n => n.includes('_')).sort(), want.sort());
   for (const n of ['base', 'palm', 'fist']) assert.ok(names.includes(n));
 });
 test('站直時下襬不動；腿往前抬前片掀開，往後踢後片掀開', () => {
