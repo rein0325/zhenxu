@@ -4,7 +4,7 @@
 <body><p id="info">?sheet 每個動作一排；?gear 每件裝備一格；?look 站姿四面；?check 計算穿模；?edge 刃口偏角</p><canvas id="s"></canvas>
 <script type="module">
 import * as THREE from 'three';
-import { makeAvatar, avatarPose, idlePose } from '../src/model/avatar.js';
+import { makeAvatar, avatarPose, slipSway, idlePose } from '../src/model/avatar.js';
 import { ITEMS, SLOTS, computeStats } from '../src/logic/gear.js';
 import { BCFG } from '../src/logic/battleLogic.js';
 import { hits } from './hits.js';
@@ -16,7 +16,7 @@ function step(dt, t, [target, twist], wind, grounded, quick = dt) {
   for (const [n, g] of Object.entries(av.j)) { const v = target[n] ?? 0; [g].flat().forEach((o, i) => { o.rotation.x += ((Array.isArray(v) ? v[i] : v) - o.rotation.x) * k; }); }
   av.j.chest.rotation.y += (twist - av.j.chest.rotation.y) * (1 - Math.exp(-20 * quick)); av.animate(dt, t, wind, grounded);
 }
-const S = () => computeStats(av.loadout), CASES = { 站立: ['idle', 1.6], 跑步: ['run', 1.6], 攻擊: ['attack', 0], 翻滾: ['roll', BCFG.roll.time], 受傷: ['hurt', 0.5], 倒下: ['down', 1], 左滑步: ['roll', BCFG.roll.time, 'left'], 右滑步: ['roll', BCFG.roll.time, 'right'], 後躍: ['roll', BCFG.roll.time, 'back'], 疾步: ['roll', BCFG.roll.time, 'dash'] };
+const S = () => computeStats(av.loadout), CASES = { 站立: ['idle', 1.6], 跑步: ['run', 1.6], 攻擊: ['attack', 0], 翻滾: ['roll', BCFG.roll.time], 受傷: ['hurt', 0.5], 倒下: ['down', 1], 左閃身: ['roll', BCFG.roll.time, 'left'], 右閃身: ['roll', BCFG.roll.time, 'right'], 後躍: ['roll', BCFG.roll.time, 'back'], 疾步: ['roll', BCFG.roll.time, 'dash'] };
 function* play(name, dt = 1 / 60) {
   const s = S(), [state, len, style = 'roll'] = CASES[name], tumble = state === 'roll' && style === 'roll'; for (const o of Object.values(av.j).flat()) o.rotation.set(0, 0, 0); av.root.rotation.x = 0; let t = 0, gait = 0;
   for (let i = 0; i < 60; i++) step(dt, t, avatarPose({ state: 'idle' }, s, t, 0), 0.1, true);
@@ -24,7 +24,7 @@ function* play(name, dt = 1 / 60) {
   for (const [combo, l] of seq) for (let u = 0; u < l; u += dt) {
     t += dt; const a = { style, state: state === 'run' ? 'idle' : state, moving: state === 'run', pace: state === 'run' ? s.speed : 0, t: u, combo }; gait += a.pace * dt * 5.2;
     av.root.rotation.x = tumble ? u / l * Math.PI * 2 : state === 'down' ? -Math.PI / 2 * Math.min(1, u * 4) : 0;
-    step(dt, t, avatarPose(a, s, t, gait), state === 'roll' ? 1 : state === 'run' ? s.speed / 2.6 : state === 'attack' ? 0.5 : 0.1, !tumble && state !== 'down', state === 'attack' || state === 'roll' && !tumble ? dt * 2.5 : dt); yield [t, seq.length * l, name + (state === 'attack' ? combo + 1 : '')];
+    av.sway = slipSway(a); step(dt, t, avatarPose(a, s, t, gait), state === 'roll' ? 1 : state === 'run' ? s.speed / 2.6 : state === 'attack' ? 0.5 : 0.1, !tumble && state !== 'down', state === 'attack' || state === 'roll' && !tumble ? dt * 2.5 : dt); yield [t, seq.length * l, name + (state === 'attack' ? combo + 1 : '')];
   }
 }
 const W = 300, H = 380, r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setPixelRatio(1); r.setSize(W, H);
@@ -54,7 +54,8 @@ const LEGS = [['base', 'leg.|knee.'], ...each(FEET, 'knee.|foot.')], SKIRT = eac
 const PAIRS = { 腿穿下襬: [LEGS, SKIRT], 手碰身體: [HANDS, TRUNK], 袖碰身體: [SLEEVE, TRUNK], 劍碰身體: [SWORD, [...TRUNK, ...LEGS]], 劍碰頭: [SWORD, [['base', 'head|tail.'], ['head_crown', 'head']]], 圍巾碰身體: [[['base', 'scarf.[12]']], TRUNK], 手碰頭: [HANDS, [['base', 'head']]], 冠碰身體: [[['head_crown', 'head']], [...TRUNK, ...each(BODY, 'arm.')]] };
 function measure() {
   cache.clear(); scene.updateMatrixWorld(true); const out = {}; for (const [k, [a, b]] of Object.entries(PAIRS)) { const n = hits(group(a), group(b)); if (n) out[k] = n; }
-  if (av.root.rotation.x === 0) { let low = 0; const f = group([...SWORD, ...each(FEET, 'foot.')]); const v = new THREE.Vector3(); for (let i = 0; i < f.length; i += 3) { v.set(f[i], f[i + 1], f[i + 2]).applyMatrix4(av.blocks.base[0].matrixWorld); low = Math.min(low, v.y); } if (low < -0.01) out['低於地面（千分之身高）'] = Math.round(-low * 1000); }
+  if (av.root.rotation.x === 0) { let low = 0; const f = group([...SWORD, ...each(FEET, 'foot.')]); const v = new THREE.Vector3(); for (let i = 0; i < f.length; i += 3) { v.set(f[i], f[i + 1], f[i + 2]).applyMatrix4(av.blocks.base[0].matrixWorld); low = Math.min(low, v.y); } if (low < -0.01) out['低於地面（千分之身高）'] = Math.round(-low * 1000);
+    low = 0; const h = group(SKIRT); for (let i = 0; i < h.length; i += 3) low = Math.min(low, v.set(h[i], h[i + 1], h[i + 2]).applyMatrix4(av.blocks.base[0].matrixWorld).y); if (low < -0.01) out['下襬低於地面（千分之身高）'] = Math.round(-low * 1000); }
   return out;
 }
 function check(names, every) { const out = {}; for (const n of names) { const worst = {}; let i = 0; for (const [t] of play(n)) if (i++ % every === 0) for (const [k, v] of Object.entries(measure())) if (!(worst[k]?.[0] >= v)) worst[k] = [v, +t.toFixed(2)]; out[n] = worst; } return out; }

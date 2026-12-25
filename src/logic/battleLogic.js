@@ -11,7 +11,8 @@ export const BCFG = {
   bossSpeed: [1.9, 2.2, 2.5], gap: [1.0, 0.75, 0.55], // 各階段的走速、招式間隔
   hurtSafe: 0.6, stun: 0.25,
   roll: { time: 0.45, speed: 5, safe: 0.36, near: 3.2, perfect: 0.25 }, // near：離 Boss 多近時，側滾會繞著牠、往牠滾會從腳邊穿過去；perfect：翻滾後這段時間內剛好被打到，算完美閃避
-  hop: { from: 0.03, to: 0.25, dist: 2 }, // 側步、後躍、疾步：只有騰空這段時間會移動，落地就踩穩不動，才不會像溜冰
+  hop: { from: 0.03, to: 0.25, dist: 2 }, // 後躍、疾步：只有騰空這段時間會移動，落地就踩穩不動，才不會像溜冰
+  slip: { from: 0.02, to: 0.34, dist: 1.3 }, // 左右閃身：先快後慢，橫跨一步
   rush: { time: 0.6, speed: 10 }, // 離太遠時按攻擊，先衝過去
   counter: { time: 3, hold: 0.6, power: 1.8 }, // 完美閃避後 time 秒內出手有加傷；從第一刀起算維持 hold 秒，快的武器可以多砍幾刀，才不會只對重武器有利
   buffer: 0.5,                    // 動作還沒做完就按下一個，先記住多久
@@ -46,6 +47,8 @@ export const MOVES = {
 const POOL = [['sweep', 'dash', 'leap'], ['sweep', 'dash', 'leap', 'rain', 'mercury'], ['sweep', 'dash', 'leap', 'rain', 'mercury', 'army']];
 const OPENER = [null, 'rain', 'army']; // 進入新階段時，第一招固定用新招
 
+// 閃避動作做到第 t 秒時移動了幾公尺
+export const stepMoved = (style, t) => { const side = style === 'left' || style === 'right', H = side ? BCFG.slip : BCFG.hop, u = Math.min(1, Math.max(0, (t - H.from) / (H.to - H.from))); return H.dist * (side ? 1 - (1 - u) ** 2 : u); };
 const PI = Math.PI, clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const yawTo = (a, b) => Math.atan2(b.x - a.x, b.z - a.z);
@@ -109,7 +112,7 @@ export class BattleLogic {
   startRoll(yaw) {
     const a = this.avatar, b = this.boss, R = BCFG.roll, d = dist(a, b), gap = this.gap, off = angle(yaw - yawTo(a, b)), close = d < R.near && b.y < 0.6;
     Object.assign(a, { state: 'roll', t: 0, yaw, want: 0, perfect: false, clean: false, from: { x: a.x, z: a.z }, path: { speed: R.speed, yaw } });
-    // 動作：只有從 Boss 腳邊穿過去才翻滾；左右是側步、往後是後躍、離得遠往前是疾步。除了翻滾和疾步，都一直面向 Boss
+    // 動作：只有從 Boss 腳邊穿過去才翻滾；左右是閃身、往後是後躍、離得遠往前是疾步。除了翻滾和疾步，都一直面向 Boss
     a.style = Math.abs(off) < 0.87 ? (close ? 'roll' : 'dash') : Math.abs(off) < 2.27 ? (off > 0 ? 'left' : 'right') : 'back';
     if (close && Math.abs(off) < 0.87) { const side = d * Math.sin(off), len = d * Math.cos(off) + Math.sqrt(Math.max(0, gap * gap - side * side)) + 0.15; a.path.speed = Math.max(R.speed, len / R.time); } // 往 Boss 滾：從腳邊穿到另一側
     else if (close && Math.abs(off) < 2.27) a.path = { yaw, speed: R.speed, x: b.x, z: b.z, r: Math.max(d, gap + 0.05), at: yawTo(b, a), dir: -Math.sign(off) }; // 往旁邊滾：保持距離繞著牠走
@@ -133,7 +136,7 @@ export class BattleLogic {
         if (dist(a, b) < this.gap && b.y < 0.6 && Math.abs(off) < PI / 2) { if (Math.abs(off) > 0.05) a.side = -Math.sign(off); const t = to + PI + a.side * a.pace * dt / this.gap; a.x = b.x + Math.sin(t) * this.gap; a.z = b.z + Math.cos(t) * this.gap; } // 撞到 Boss：全速沿著牠身邊滑過去
       }
     } else if (a.state === 'roll') {
-      const P = a.path; const H = BCFG.hop, air = Math.max(0, Math.min(a.t, H.to) - Math.max(a.t - dt, H.from)); const v = a.style === 'roll' ? P.speed : H.dist / (H.to - H.from) * air / dt; if (P.r) { P.at += P.dir * v * dt / P.r; a.x = P.x + Math.sin(P.at) * P.r; a.z = P.z + Math.cos(P.at) * P.r; } else go(P.yaw, v);
+      const P = a.path; const v = a.style === 'roll' ? P.speed : (stepMoved(a.style, a.t) - stepMoved(a.style, a.t - dt)) / dt; if (P.r) { P.at += P.dir * v * dt / P.r; a.x = P.x + Math.sin(P.at) * P.r; a.z = P.z + Math.cos(P.at) * P.r; } else go(P.yaw, v);
       a.yaw = a.style === 'roll' || a.style === 'dash' ? P.yaw : yawTo(a, b);
       if (a.t >= BCFG.roll.time) a.state = 'move';
     } else if (a.state === 'attack' && a.rush > 0 && b.y < 0.6 && dist(a, b) - BCFG.bossSize > S.range * 0.9) { // 先衝到打得到的距離再揮

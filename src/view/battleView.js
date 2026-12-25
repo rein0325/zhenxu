@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { BattleLogic, BCFG, CRISIS, MANA, SKILLS, MOVES, ringRadius, laneFront } from '../logic/battleLogic.js';
 import { blade, hull } from '../model/toonKit.js';
-import { avatarPose, stepTurn } from '../model/avatar.js';
+import { avatarPose, slipSway } from '../model/avatar.js';
 import { soldierGeometry } from '../model/qinBoss.js';
 import { bossPose } from './bossPose.js';
 
@@ -11,7 +11,7 @@ const WARN = 0xff4a2a, HIT = 0xfff1d0;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), ease = p => p * p * (3 - 2 * p);
 
 export function makeBattle({ scene, boss, avatar, fx }) {
-  let L = null, input = { x: 0, y: 0 }, flash = 0, gait = 0, trailT = 1, banner = '', bannerT = 0, lunge = 0, turn = 0, landed = 0, struckT = 9, lastKind = 'any', lastDir = 'left', motion = false;
+  let L = null, input = { x: 0, y: 0 }, flash = 0, gait = 0, trailT = 1, banner = '', bannerT = 0, lunge = 0, landed = 0, struckT = 9, lastKind = 'any', lastDir = 'left', motion = false;
   const views = new Map(), keys = new Set();
 
   // 共用的形狀與材質，只建立一次
@@ -189,12 +189,12 @@ export function makeBattle({ scene, boss, avatar, fx }) {
       flash = Math.max(0, flash - dt * 7); boss.flash(flash);
 
       gait += a.pace * dt * 5.2; // 步伐依實際速度，腳才不會滑
-      const tumble = a.state === 'roll' && a.style === 'roll', hop = a.state === 'roll' && !tumble ? clamp((a.t - BCFG.hop.from) / (BCFG.hop.to - BCFG.hop.from), 0, 1) : 0;
-      if (hop === 1 && landed < 1) { pop(a.x, 0.04, a.z, 0.8, 0xe8e0d0); fx.tone(130, 60, 0.07, 0.12); } landed = hop; // 落地：揚塵和腳步聲
+      const tumble = a.state === 'roll' && a.style === 'roll', slip = slipSway(a), across = a.state === 'roll' && (a.style === 'left' || a.style === 'right'), hop = across ? slip.step : a.state === 'roll' && !tumble ? clamp((a.t - BCFG.hop.from) / (BCFG.hop.to - BCFG.hop.from), 0, 1) : 0;
+      if (hop === 1 && landed < 1) { const o = a.style === 'left' ? 0.35 : a.style === 'right' ? -0.35 : 0; pop(a.x + Math.cos(a.yaw) * o, 0.04, a.z - Math.sin(a.yaw) * o, o ? 0.45 : 0.8, 0xe8e0d0); fx.tone(130, 60, 0.07, o ? 0.08 : 0.12); } landed = hop; // 落地：揚塵和腳步聲
       const S = L.stats, [ap, at] = avatarPose(a, S, t, gait), quick = a.state === 'attack' && !(a.rush > 0 && a.pace) || a.state === 'roll' && !tumble ? dt * 2.2 : dt, spin = tumble ? a.t / BCFG.roll.time * PI * 2 : a.state === 'down' ? -PI / 2 * clamp(a.t * 4, 0, 1) : 0;
-      avatar.root.visible = avatar.shadow.visible = true; turn += (stepTurn(a) - turn) * (1 - Math.exp(-28 * dt)); avatar.root.rotation.set(spin, a.yaw + turn, 0);
+      avatar.root.visible = avatar.shadow.visible = true; avatar.sway = slip; avatar.root.rotation.set(spin, a.yaw, 0);
       const up = tumble ? 0.53 : 0.75, back = Math.sin(spin) * up; // 以身體中心翻轉
-      avatar.root.position.set(a.x - Math.sin(a.yaw) * back, a.state === 'down' ? 0.15 * clamp(a.t * 4, 0, 1) : tumble ? 0.6 * (1 - Math.cos(spin)) * 0.75 : (a.style === 'back' ? 0.22 : 0.15) * Math.sin(PI * hop), a.z - Math.cos(a.yaw) * back);
+      avatar.root.position.set(a.x - Math.sin(a.yaw) * back, a.state === 'down' ? 0.15 * clamp(a.t * 4, 0, 1) : tumble ? 0.6 * (1 - Math.cos(spin)) * 0.75 : ({ back: 0.22, dash: 0.15 }[a.style] ?? 0) * Math.sin(PI * hop), a.z - Math.cos(a.yaw) * back);
       if (a.state === 'down') avatar.root.position.set(a.x, 0.15, a.z);
       avatar.shadow.position.set(a.x, 0.015, a.z); pose(avatar, quick, ap); twist(avatar, at, quick); avatar.animate(dt, t, a.state === 'roll' ? 1 : a.moving ? a.pace / 2.6 : a.state === 'attack' ? 0.5 : 0.1, !tumble && a.state !== 'down'); drawTrail(a, S, dt);
       avatar.setOpacity(a.state === 'down' ? 0.5 : a.safe > 0 && a.state !== 'roll' && Math.sin(t * 40) > 0 ? 0.4 : 1);

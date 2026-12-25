@@ -19,10 +19,10 @@ export function skirtSwing(leg, knee) {
 // 武器尖端會碰到地面時，手腕要往外側翻多少，讓刃從旁邊掃過去。hand：手離地高度；down：刃朝下的程度 0～1；length：手到刃尖
 export const tipTilt = (hand, down, length) => down * length <= hand - 0.02 ? 0 : Math.acos(Math.max(0, hand - 0.02) / (down * length));
 // 腿張開或彎曲時身體要降低多少，較低的那隻腳才會踩在地上
-export function legDrop(leg, knee, foot) {
+export function legDrop(leg, knee, foot, out = [0, 0]) { // out：腿往旁邊張開的角度
   const reach = i => { // 髖到鞋底最低點：腳尖朝下時是鞋尖，朝上時是鞋跟
     const a = leg[i].rotation.x, b = a + knee[i].rotation.x, c = b + foot[i].rotation.x;
-    return thigh * Math.cos(a) + shin * Math.cos(b) + 0.05 * Math.cos(c) + Math.max(0.07 * Math.sin(c), -0.022 * Math.sin(c));
+    return Math.cos(out[i]) * (thigh * Math.cos(a) + shin * Math.cos(b) + 0.05 * Math.cos(c) + Math.max(0.07 * Math.sin(c), -0.022 * Math.sin(c)));
   };
   return thigh + shin + 0.05 - Math.max(reach(0), reach(1));
 }

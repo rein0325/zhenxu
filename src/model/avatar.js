@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { PI, INK, box, cyl, ball, cone, torus, blade, makeKit } from './toonKit.js';
 import { SLOTS, cleanLoadout } from '../logic/gear.js';
-import { BCFG } from '../logic/battleLogic.js';
+import { BCFG, stepMoved } from '../logic/battleLogic.js';
 import { skirtSwing, legDrop, tipTilt } from '../logic/avatarCloth.js';
 
 const COLOR = {
@@ -99,7 +99,7 @@ export function makeAvatar(scene, height = 1.7) {
   const J = { body: fit('body', B.body), chest: fit('chest', B.chest), head: fit('head', B.head), hem: hem.map(h => fit('hem', h)), weapon: pair('weapon').map(b => fit('weapon', b)) }; for (const n of ['arm', 'elbow', 'leg', 'knee', 'foot']) J[n] = pair(n).map(b => fit(n, b));
 
   // ---- 模型：下載完才掛上去，骨架先能用 ----
-  const U = { uGlow: { value: new THREE.Color(1, 1, 1) }, uShine: { value: new THREE.Color() }, uLook: { value: Array.from({ length: 8 }, () => new THREE.Color()) } }, mat = toonMaterial(U), ink = inkMaterial(U), blocks = {}, ghosts = {}, ghostMat = ghostMaterial(); let hiddenBehind = false;
+  const U = { uGlow: { value: new THREE.Color(1, 1, 1) }, uShine: { value: new THREE.Color() }, uLook: { value: Array.from({ length: 8 }, () => new THREE.Color()) } }, mat = toonMaterial(U), ink = inkMaterial(U), blocks = {}, ghosts = {}, ghostMat = ghostMaterial(); let hiddenBehind = false, side = 0, sway = { lean: 0, low: 0, out: [0, 0] }; const out = [0, 0];
   const paint = next => { const c = { ...LOOK, ...next }; Object.keys(LOOK).forEach((k, i) => U.uLook.value[i + 1].set(c[k])); U.uShine.value.set(c.hair).lerp(new THREE.Color(1, 1, 1), 0.6); }; paint();
   const ready = load().then(({ scene: src }) => {
     const skeleton = new THREE.Skeleton(list, inverse);
@@ -229,19 +229,25 @@ export function makeAvatar(scene, height = 1.7) {
     set behind(v) { if (v !== hiddenBehind) { hiddenBehind = v; show(); } }, // 是否被 Boss 擋在後面
     setOpacity(o) { for (const m of all) { m.opacity = o; m.depthWrite = o > 0.9; } },
     // 不由姿勢直接控制的部分：手臂張開、下襬避開腿、圍巾與馬尾飄動。wind 0～1 是移動的快慢；grounded：腳要不要貼地
+    set sway(v) { sway = v; }, // 往旁邊側倒，見 slipSway
     animate(dt, t, wind = 0, grounded = true) {
+      { const q = 1 - Math.exp(-45 * dt); side += (sway.lean - side) * q; for (const i of [0, 1]) out[i] += (Math.asin(Math.min(0.66, sway.out[i] / (0.235 + 0.285 * Math.cos(Math.min(1.35, j.knee[i].rotation.x))))) - out[i]) * (1 - Math.exp(-90 * dt)); const tilt = -0.3 * side; B.body.rotation.z = tilt; B.chest.rotation.z = -0.36 * side; B.head.rotation.z = 0.42 * side; B.head.rotation.y = -0.4 * side; for (const i of [0, 1]) { const o = (i ? 1 : -1) * out[i]; j.leg[i].rotation.z = -tilt + o; j.foot[i].rotation.z = -o; } }
       const k = 1 - Math.exp(-9 * dt), ease = (o, x, z = 0) => { o.rotation.x += (x - o.rotation.x) * k; o.rotation.z += (z - o.rotation.z) * k; };
-      const drop = grounded ? legDrop(j.leg, j.knee, j.foot) : 0; rig.position.y += (-drop * height - rig.position.y) * (1 - Math.exp(-30 * dt));
+      const drop = grounded ? legDrop(j.leg, j.knee, j.foot, out) : 0; rig.position.y += (-drop * height - rig.position.y) * (1 - Math.exp(-30 * dt));
+      const wide = Math.min(1, (out[0] + out[1]) / 0.15 + sway.low * 4); if (grounded && wide > 0.01) { // 橫跨時骨盆也側傾，直接量腳底的實際高度來貼地
+        let low = Infinity; for (const o of j.foot) { o.updateWorldMatrix(true, false); for (const x of [-0.025, 0.025]) for (const z of [-0.022, 0.07]) low = Math.min(low, at.set(x, -0.05, z).applyMatrix4(o.matrixWorld).y); }
+        rig.position.y -= (low - root.position.y) * wide;
+      }
       for (const i of [0, 1]) {
         const s = i ? 1 : -1, w = j.weapon[i].rotation.x, up = Math.min(1, Math.abs(j.arm[i].rotation.x) / 1.4), [front, back] = skirtSwing(j.leg[i].rotation.x, j.knee[i].rotation.x), hand = B['hand' + i];
         hand.rotation.x = w * 0.55; B['weapon' + i].rotation.x = w * 0.45;
         const roll = i === 0 || loadout.weapon === 'twin' ? j.roll.rotation.x : 0, shaft = loadout.weapon === 'spear'; // 長槍是在手裡轉槍桿，刀劍是翻前臂與手腕
         j.elbow[i].rotation.y = shaft ? 0 : roll * 0.4; hand.rotation.y = shaft ? 0 : roll * 0.6; B['weapon' + i].rotation.z = shaft ? roll : 0;
-        j.arm[i].rotation.z = s * (0.26 - 0.14 * up + 0.6 * Math.max(0, front - 0.5) + 0.3 * Math.abs(j.chest.rotation.y)); // 手垂在身旁、轉身、膝蓋抬高掀起下襬時往外張，手才不會插進布裡
+        j.arm[i].rotation.z = s * (0.26 - 0.14 * up + 0.6 * Math.max(0, front - 0.5) + 0.3 * Math.abs(j.chest.rotation.y) + 0.42 * Math.max(0, s * side) + 0.12 * Math.max(0, -s * side) + 0.22 * sway.low); // 手垂在身旁、轉身、膝蓋抬高掀起下襬時往外張，手才不會插進布裡
         let tilt = 0; if (grounded && (i === 0 || loadout.weapon === 'twin')) { hand.updateWorldMatrix(true, false); tilt = tipTilt((at.setFromMatrixPosition(hand.matrixWorld).y - root.position.y) / height, Math.sin(j.body.rotation.x + j.chest.rotation.x + j.arm[i].rotation.x + j.elbow[i].rotation.x + w), REACH[loadout.weapon]); }
         hand.rotation.z += (s * tilt - hand.rotation.z) * (tilt ? 1 : k);
         const f = Math.sin(t * 1.7 + i * 2) * 0.012;
-        B['hemF' + i].rotation.x = -front + f; B['hemB' + i].rotation.x = back + f + wind * 0.10; B['hemF' + i].rotation.z = B['hemB' + i].rotation.z = s * (0.01 + wind * 0.03);
+        B['hemF' + i].rotation.x = -front + f; B['hemB' + i].rotation.x = back + f + wind * 0.10; B['hemF' + i].rotation.z = B['hemB' + i].rotation.z = s * (0.01 + wind * 0.03 + out[i] * 0.88) + 0.3 * side * 0.8;
         ease(hem[i], j.leg[i].rotation.x * 0.62, s * (0.02 + wind * 0.05));
       }
       B.charm.rotation.x = B.hemF1.rotation.x * 0.9;
@@ -263,16 +269,27 @@ const IDLE = {
   spear: { chest: 0.1, arm: [0.1, -0.75], elbow: [-0.9, -0.75], weapon: 0.65, leg: [0.32, -0.3], knee: [0.18, 0.25], foot: [-0.4, 0.05] },
 };
 export const idlePose = (kind, t) => { const p = IDLE[kind], br = Math.sin(t * 2.1) * 0.025; return { ...p, chest: p.chest + br, head: -0.05 - br, arm: p.arm.map((a, i) => a + br * (i ? -1 : 1)) }; };
-// 側步時下半身轉向移動方向，胸口扭回來看著 Boss；落地後轉回來
-export const stepTurn = a => a.state === 'roll' ? ({ left: 0.8, right: -0.8 }[a.style] ?? 0) * (a.t < HOP.to ? 1 : 0.35) : 0;
+// 左右閃身：人還是面向 Boss，上半身往旁邊側倒、肩膀讓開；腳下橫跨一步：後腳踩著地把身體推出去、前腳提起來跨到旁邊踩穩，後腳再收回來
+// lean 往左為正；low 是重心壓低的程度；out、lift 是 [右腳, 左腳] 往外跨的距離（身高的倍數）與提起的程度，踩著地的那隻腳跨多遠就等於身體走了多遠，才不會在地上滑；step：前腳踩下去了沒
+const REACH_OUT = 0.34, TALL = 1.5; // 一隻腳最多往旁邊跨多遠（公尺）；分身身高
+export const slipSway = a => {
+  const dir = a.state === 'roll' ? { left: 1, right: -1 }[a.style] ?? 0 : 0; if (!dir) return { lean: 0, low: 0, out: [0, 0], lift: [0, 0], step: 0 };
+  const D = BCFG.slip.dist, x = stepMoved(a.style, a.t), reach = REACH_OUT, land = D - reach, clamp = u => Math.min(1, Math.max(0, u)), ease = u => (u = clamp(u), u * u * (3 - 2 * u)), plant = d => Math.min(d, reach);
+  const swing = clamp(x / land), gather = clamp((x - reach) / (D - reach)), lead = x < land ? [reach * ease(swing), Math.sin(Math.PI * swing)] : [plant(D - x), 0], trail = x < reach ? [plant(x), 0] : [reach * (1 - ease(gather)), Math.sin(Math.PI * gather)];
+  const feet = dir > 0 ? [trail, lead] : [lead, trail];
+  return { lean: dir * ease(a.t / 0.09) * (1 - ease((a.t - 0.2) / 0.24)), low: ease(a.t / 0.07) * (1 - ease((a.t - 0.26) / 0.18)), out: feet.map(f => f[0] / TALL), lift: feet.map(f => f[1]), step: x >= land ? 1 : 0 };
+};
 const HOP = BCFG.hop;
 export function avatarPose(a, S, t, gait) {
   const w = Math.sin(gait), kind = S.kind;
   if (a.state === 'roll' && a.style && a.style !== 'roll') {
-    const lead = a.style === 'right' ? 1 : 0, two = (f, b) => lead ? [b, f] : [f, b], arm = kind === 'spear' ? [0.1, -0.7] : kind === 'twin' ? [0.55, 0.55] : [0.4, -0.5], weapon = kind === 'spear' ? 0.6 : 1.9, tw = -stepTurn(a) * 0.75;
-    if (a.t >= HOP.to) return [{ chest: 0.48, head: -0.35, arm, elbow: [-0.8, -1], weapon, leg: two(-0.95, 0.15), knee: two(1.25, 1.05), foot: two(-0.3, 0.1) }, tw]; // 落地：屈膝踩穩
+    if (a.style === 'left' || a.style === 'right') { // 維持架勢，只是壓低一點、肩膀轉開
+      const p = idlePose(kind, t), { lean, lift, low } = slipSway(a), w = Math.min(1, Math.abs(lean)); return [{ ...p, chest: p.chest + 0.14 * w + 0.14 * low, knee: p.knee.map((k, i) => k * (1 - low) + 1.25 * low + 1.3 * lift[i]), leg: p.leg.map((l, i) => l * (1 - low) - 0.68 * low - 0.75 * lift[i]), foot: p.foot.map((f, i) => f * (1 - low) - 0.57 * low - 0.2 * lift[i]) }, (kind === 'sword' ? 0.15 : -0.3) * (1 - w) + 0.5 * lean];
+    }
+    const arm = kind === 'spear' ? [0.1, -0.7] : kind === 'twin' ? [0.55, 0.55] : [0.4, -0.5], weapon = kind === 'spear' ? 0.6 : 1.9;
+    if (a.t >= HOP.to) return [{ chest: 0.48, head: -0.35, arm, elbow: [-0.8, -1], weapon, leg: [-0.95, 0.15], knee: [1.25, 1.05], foot: [-0.3, 0.1] }, 0]; // 落地：屈膝踩穩
     if (a.style === 'back') return [{ chest: 0.3, head: -0.25, arm, elbow: [-0.7, -0.8], weapon, leg: [-0.85, -0.2], knee: [0.6, 1.1], foot: [0.2, 0.3] }, 0.1];
-    return [{ chest: a.style === 'dash' ? 0.5 : 0.25, head: a.style === 'dash' ? -0.4 : -0.15, arm, elbow: [-0.6, -0.8], weapon, leg: two(-0.9, 0.75), knee: two(0.95, 0.2), foot: two(0.1, 0.6) }, tw]; // 騰空：前腳跨出去，後腳蹬直
+    return [{ chest: 0.5, head: -0.4, arm, elbow: [-0.6, -0.8], weapon, leg: [-0.9, 0.75], knee: [0.95, 0.2], foot: [0.1, 0.6] }, 0]; // 騰空：前腳跨出去，後腳蹬直
   }
   if (a.state === 'down') return [{ arm: 0.2, chest: 0.1, weapon: 1.2 }, 0];
   if (a.state === 'roll') return [{ chest: 0.9, head: 0.6, arm: -1.2, elbow: -1, leg: -1.7, knee: 2, weapon: kind === 'spear' ? 2.2 : 1 }, 0];
