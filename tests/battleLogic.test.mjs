@@ -175,6 +175,13 @@ test('不會被始皇的身體卡住：正面走過去會滑開，往牠滑會�
   const g = still({ x: 0, z: -4 }); g.step(0, -1); for (let i = 0; i < 30; i++) g.update(DT); assert.ok(g.avatar.z < -6.5 && far(g) >= g.gap - 1e-6);
   const s = still({ x: 0, z: -4 }), d = far(s); s.step(1, 0); for (let i = 0; i < 25; i++) s.update(DT); assert.ok(s.avatar.x > 0.8 && Math.abs(far(s) - d) < 0.05);
 });
+test('側步、後躍、疾步落地後站穩，不會繼續滑；距離約 2 公尺', () => {
+  for (const [x, z, style, from] of [[1, 0, 'right', -5.2], [-1, 0, 'left', -5.2], [0, 1, 'back', -5.2], [0, -1, 'dash', -3.5]]) {
+    const { g } = make(1, { avatar: { x: 0, z: from }, boss: { x: 0, z: -7 } }), a = g.avatar; g.updateBoss = () => {}; g.step(x, z); assert.equal(a.style, style); let sum = 0, late = 0;
+    while (a.state === 'roll') { const p = { x: a.x, z: a.z }; g.update(DT); const d = Math.hypot(a.x - p.x, a.z - p.z); sum += d; if (a.t > BCFG.hop.to + DT) late += d; }
+    assert.ok(late < 1e-6, `${style} 落地後滑了 ${late}`); assert.ok(sum > 1.2 && sum < 2.05, `${style} ${sum}`);
+  }
+});
 test('離很遠也能點一下就衝過去打中；動作中先按的攻擊會接上', () => {
   const { g } = make(1, { boss: { x: 0, z: -9 }, avatar: { x: 0, z: -3.2 }, center: 7, bossMax: 9, avatarMax: 10.5 }); g.moveBoss = () => {}; g.attack(); for (let i = 0; i < 48; i++) g.update(DT); assert.ok(g.boss.hp < BCFG.bossHp);
   const hp = g.boss.hp; while (g.avatar.state !== 'attack') { g.attack(); g.update(DT); } assert.equal(g.attack(), false); for (let i = 0; i < 40; i++) g.update(DT); assert.ok(g.boss.hp < hp - 15);

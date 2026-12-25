@@ -24,7 +24,7 @@ function* play(name, dt = 1 / 60) {
   for (const [combo, l] of seq) for (let u = 0; u < l; u += dt) {
     t += dt; const a = { style, state: state === 'run' ? 'idle' : state, moving: state === 'run', pace: state === 'run' ? s.speed : 0, t: u, combo }; gait += a.pace * dt * 5.2;
     av.root.rotation.x = tumble ? u / l * Math.PI * 2 : state === 'down' ? -Math.PI / 2 * Math.min(1, u * 4) : 0;
-    step(dt, t, avatarPose(a, s, t, gait), state === 'roll' ? 1 : state === 'run' ? s.speed / 2.6 : state === 'attack' ? 0.5 : 0.1, !tumble && state !== 'down', state === 'attack' || state === 'roll' && u < 0.33 ? dt * 2.5 : dt); yield [t, seq.length * l, name + (state === 'attack' ? combo + 1 : '')];
+    step(dt, t, avatarPose(a, s, t, gait), state === 'roll' ? 1 : state === 'run' ? s.speed / 2.6 : state === 'attack' ? 0.5 : 0.1, !tumble && state !== 'down', state === 'attack' || state === 'roll' && !tumble ? dt * 2.5 : dt); yield [t, seq.length * l, name + (state === 'attack' ? combo + 1 : '')];
   }
 }
 const W = 300, H = 380, r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setPixelRatio(1); r.setSize(W, H);

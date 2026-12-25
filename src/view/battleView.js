@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { BattleLogic, BCFG, CRISIS, MANA, SKILLS, MOVES, ringRadius, laneFront } from '../logic/battleLogic.js';
 import { blade, hull } from '../model/toonKit.js';
-import { avatarPose, stepTurn, STEP_END } from '../model/avatar.js';
+import { avatarPose, stepTurn } from '../model/avatar.js';
 import { soldierGeometry } from '../model/qinBoss.js';
 import { bossPose } from './bossPose.js';
 
@@ -11,7 +11,7 @@ const WARN = 0xff4a2a, HIT = 0xfff1d0;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), ease = p => p * p * (3 - 2 * p);
 
 export function makeBattle({ scene, boss, avatar, fx }) {
-  let L = null, input = { x: 0, y: 0 }, flash = 0, gait = 0, trailT = 1, banner = '', bannerT = 0, lunge = 0, turn = 0, struckT = 9, lastKind = 'any', lastDir = 'left', motion = false;
+  let L = null, input = { x: 0, y: 0 }, flash = 0, gait = 0, trailT = 1, banner = '', bannerT = 0, lunge = 0, turn = 0, landed = 0, struckT = 9, lastKind = 'any', lastDir = 'left', motion = false;
   const views = new Map(), keys = new Set();
 
   // 共用的形狀與材質，只建立一次
@@ -81,7 +81,6 @@ export function makeBattle({ scene, boss, avatar, fx }) {
       if (d.move === 'mercury') { fx.tone(60, 240, 0.8, 0.25, 'sine'); fx.shake(0.3); }
       if (d.move === 'army') { fx.tone(70, 45, 0.9, 0.18, 'square'); fx.shake(0.35); }
     }
-    if (n === 'roll' && a.style !== 'roll') pop(a.x, 0.04, a.z, 0.8, 0xe8e0d0); // 蹬地的塵
     if (n === 'perfect') { slow = 0.3; fx.number(a.x, 1.9, a.z, '完美閃避！', true); pop(a.x, 0.05, a.z, 1.3, 0x5fd3ec); fx.tone(700, 1600, 0.25, 0.18, 'triangle'); fx.buzz(50); }
     if (n === 'swing') fx.tone(700, 300, 0.1, 0.06, 'triangle');
     if (n === 'bossHit') { flash = 1; fx.number(b.x, 2.8, b.z, d.crit ? `${d.dmg}！` : d.dmg, d.crit); if (d.crit) fx.tone(1200, 500, 0.15, 0.12, 'triangle'); pop(b.x * 0.8 + a.x * 0.2, 1.4, b.z * 0.8 + a.z * 0.2, 0.4, HIT, true); fx.tone(260, 90, 0.12, 0.2, 'square'); }
@@ -190,10 +189,12 @@ export function makeBattle({ scene, boss, avatar, fx }) {
       flash = Math.max(0, flash - dt * 7); boss.flash(flash);
 
       gait += a.pace * dt * 5.2; // 步伐依實際速度，腳才不會滑
-      const S = L.stats, [ap, at] = avatarPose(a, S, t, gait), quick = a.state === 'attack' && !(a.rush > 0 && a.pace) || a.state === 'roll' && a.t < STEP_END ? dt * 2.5 : dt, tumble = a.state === 'roll' && a.style === 'roll', spin = tumble ? a.t / BCFG.roll.time * PI * 2 : a.state === 'down' ? -PI / 2 * clamp(a.t * 4, 0, 1) : 0;
+      const tumble = a.state === 'roll' && a.style === 'roll', hop = a.state === 'roll' && !tumble ? clamp((a.t - BCFG.hop.from) / (BCFG.hop.to - BCFG.hop.from), 0, 1) : 0;
+      if (hop === 1 && landed < 1) { pop(a.x, 0.04, a.z, 0.8, 0xe8e0d0); fx.tone(130, 60, 0.07, 0.12); } landed = hop; // 落地：揚塵和腳步聲
+      const S = L.stats, [ap, at] = avatarPose(a, S, t, gait), quick = a.state === 'attack' && !(a.rush > 0 && a.pace) || a.state === 'roll' && !tumble ? dt * 2.2 : dt, spin = tumble ? a.t / BCFG.roll.time * PI * 2 : a.state === 'down' ? -PI / 2 * clamp(a.t * 4, 0, 1) : 0;
       avatar.root.visible = avatar.shadow.visible = true; turn += (stepTurn(a) - turn) * (1 - Math.exp(-28 * dt)); avatar.root.rotation.set(spin, a.yaw + turn, 0);
       const up = tumble ? 0.53 : 0.75, back = Math.sin(spin) * up; // 以身體中心翻轉
-      avatar.root.position.set(a.x - Math.sin(a.yaw) * back, a.state === 'down' ? 0.15 * clamp(a.t * 4, 0, 1) : tumble ? 0.6 * (1 - Math.cos(spin)) * 0.75 : a.state === 'roll' && a.style === 'back' ? 0.2 * Math.sin(PI * clamp(a.t / 0.36, 0, 1)) : 0, a.z - Math.cos(a.yaw) * back);
+      avatar.root.position.set(a.x - Math.sin(a.yaw) * back, a.state === 'down' ? 0.15 * clamp(a.t * 4, 0, 1) : tumble ? 0.6 * (1 - Math.cos(spin)) * 0.75 : (a.style === 'back' ? 0.22 : 0.15) * Math.sin(PI * hop), a.z - Math.cos(a.yaw) * back);
       if (a.state === 'down') avatar.root.position.set(a.x, 0.15, a.z);
       avatar.shadow.position.set(a.x, 0.015, a.z); pose(avatar, quick, ap); twist(avatar, at, quick); avatar.animate(dt, t, a.state === 'roll' ? 1 : a.moving ? a.pace / 2.6 : a.state === 'attack' ? 0.5 : 0.1, !tumble && a.state !== 'down'); drawTrail(a, S, dt);
       avatar.setOpacity(a.state === 'down' ? 0.5 : a.safe > 0 && a.state !== 'roll' && Math.sin(t * 40) > 0 ? 0.4 : 1);
